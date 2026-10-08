@@ -87,7 +87,6 @@ struct NitroReminderPreviewServiceTests {
                                                                                                body: body,
                                                                                                isEdited: true,
                                                                                                mentions: nil)),
-                                                                 reactions: [],
                                                                  inReplyTo: nil,
                                                                  threadRoot: nil,
                                                                  threadSummary: nil))
@@ -145,7 +144,6 @@ struct NitroReminderPreviewServiceTests {
                                                                                                body: body,
                                                                                                isEdited: false,
                                                                                                mentions: nil)),
-                                                                 reactions: [],
                                                                  inReplyTo: nil,
                                                                  threadRoot: nil,
                                                                  threadSummary: nil))

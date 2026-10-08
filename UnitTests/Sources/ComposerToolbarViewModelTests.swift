@@ -78,14 +78,14 @@ final class ComposerToolbarViewModelTests {
             guard case let .sendMessage(plain, html, _, _) = action else { return false }
             return plain == "Hello from the plain composer" && html == nil
         }
-
+        
         #expect(viewModel.context.viewState.showSendButton)
         #expect(!viewModel.context.viewState.sendButtonDisabled)
         viewModel.process(viewAction: .sendMessage)
-
+        
         try await deferred.fulfill()
     }
-
+    
     @Test
     func togglingFormattingTransfersComposerContent() async throws {
         setUpViewModel(formattingEnabled: false)
@@ -93,30 +93,32 @@ final class ComposerToolbarViewModelTests {
         let richContentLoaded = deferFulfillment(wysiwygViewModel.$attributedContent) { content in
             content.text.string == "Hello Nitro"
         }
-
+        
         viewModel.context.composerFormattingEnabled = true
         viewModel.process(viewAction: .didToggleFormattingOptions)
         try await richContentLoaded.fulfill()
         #expect(wysiwygViewModel.content.markdown == "Hello __Nitro__")
-
+        
         viewModel.context.composerFormattingEnabled = false
         viewModel.process(viewAction: .didToggleFormattingOptions)
         #expect(viewModel.context.plainComposerText.string == "Hello Nitro")
     }
-
+    
     @Test
     func togglingFormattingPreservesPlainComposerMentions() async throws {
         setUpViewModel(formattingEnabled: false)
         viewModel.process(timelineAction: .setText(plainText: "Hello [Alice](https://matrix.to/#/@alice:example.org) and @room",
                                                    htmlText: nil))
         let richContentLoaded = deferFulfillment(wysiwygViewModel.$attributedContent) { content in
-            content.text.string.contains("@alice:example.org")
+            content.text.containsAttribute(.MatrixUserID) { $0 as? String == "@alice:example.org" }
         }
-
+        
         viewModel.context.composerFormattingEnabled = true
         viewModel.process(viewAction: .didToggleFormattingOptions)
         try await richContentLoaded.fulfill()
-
+        
+        #expect(wysiwygViewModel.content.html.contains("https://matrix.to/#/@alice:example.org"))
+        
         let deferred = deferFulfillment(viewModel.actions) { action in
             guard case let .sendMessage(_, _, _, intentionalMentions) = action else { return false }
             return intentionalMentions == .init(userIDs: ["@alice:example.org"], atRoom: true)
@@ -124,7 +126,7 @@ final class ComposerToolbarViewModelTests {
         viewModel.process(viewAction: .sendMessage)
         try await deferred.fulfill()
     }
-
+    
     @Test
     func togglingFormattingPreservesRichComposerMentions() async throws {
         setUpViewModel(formattingEnabled: true)
@@ -132,15 +134,15 @@ final class ComposerToolbarViewModelTests {
         Hello <a href="https://matrix.to/#/@alice:example.org">Alice</a>, \
         visit <a href="https://matrix.to/#/%23nitro:example.org">Nitro</a> and notify @room
         """)
-
+        
         viewModel.context.composerFormattingEnabled = false
         viewModel.process(viewAction: .didToggleFormattingOptions)
-
+        
         let attributes = viewModel.context.plainComposerText
         #expect(attributes.containsAttribute(.MatrixUserID) { $0 as? String == "@alice:example.org" })
         #expect(attributes.containsAttribute(.MatrixRoomAlias) { $0 as? String == "#nitro:example.org" })
         #expect(attributes.containsAttribute(.MatrixAllUsersMention) { $0 as? Bool == true })
-
+        
         let deferred = deferFulfillment(viewModel.actions) { action in
             guard case let .sendMessage(_, _, _, intentionalMentions) = action else { return false }
             return intentionalMentions == .init(userIDs: ["@alice:example.org"], atRoom: true)
@@ -148,7 +150,7 @@ final class ComposerToolbarViewModelTests {
         viewModel.process(viewAction: .sendMessage)
         try await deferred.fulfill()
     }
-
+    
     @Test
     func enablingFormattingPreservesComposerAndSelection() {
         viewModel.process(viewAction: .composerAppeared)
@@ -1497,14 +1499,14 @@ extension ComposerToolbarViewModelTests {
         setUpViewModel(formattingEnabled: false)
         viewModel.context.plainComposerText = .init(string: "Hello world")
         viewModel.context.selectedRange = NSRange(location: 6, length: 5)
-
+        
         viewModel.process(viewAction: .pasteRichText(.html("<strong>Nitro</strong>", plainText: "Nitro")))
-
+        
         #expect(viewModel.context.plainComposerText.string == "Hello Nitro")
         #expect(viewModel.context.selectedRange == NSRange(location: 11, length: 0))
         #expect(wysiwygViewModel.content.markdown.isEmpty)
     }
-
+    
     @Test
     func pastesNitroCustomEmojiAndPreservesOriginalMedia() async throws {
         let html = #"Hello <img data-mx-emoticon src="mxc://example.org/meatspin" alt="Meatspin" title="meatspin" height="32" />"#

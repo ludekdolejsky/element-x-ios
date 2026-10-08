@@ -108,7 +108,6 @@ enum TimelineFixtures {
                                                                                                body: body,
                                                                                                isEdited: false,
                                                                                                mentions: nil)),
-                                                                 reactions: [],
                                                                  inReplyTo: nil,
                                                                  threadRoot: nil,
                                                                  threadSummary: nil))
@@ -124,17 +123,17 @@ enum TimelineFixtures {
     static var complexClipboardChunk: [RoomTimelineItemProtocol] {
         let body = """
         Nitro clipboard test
-
+        
         Přehled změn
-
+        
         Stav: Připraveno
         Riziko: Žádné známé
         Další krok: Ověřit vložení
-
+        
         Technické detaily
-
+        
         Hodnota alpha_beta zůstává beze změny.
-
+        
         Konec komplexní zprávy
         """
         let html = """
@@ -154,7 +153,6 @@ enum TimelineFixtures {
                                                                                                body: body,
                                                                                                isEdited: false,
                                                                                                mentions: nil)),
-                                                                 reactions: [],
                                                                  inReplyTo: nil,
                                                                  threadRoot: nil,
                                                                  threadSummary: nil))
@@ -165,7 +163,7 @@ enum TimelineFixtures {
         }
         return [item]
     }
-
+    
     /// A small chunk of events, containing 2 text items.
     static var smallChunkWithReadReceipts: [RoomTimelineItemProtocol] {
         [TextRoomTimelineItem(text: "Hey there 👋",
@@ -331,7 +329,6 @@ extension TimelineItemProxy {
                                                                                                body: body,
                                                                                                isEdited: isEdited,
                                                                                                mentions: nil)),
-                                                                 reactions: [],
                                                                  inReplyTo: nil,
                                                                  threadRoot: nil,
                                                                  threadSummary: nil))
@@ -356,7 +353,6 @@ private extension TimelineItemProxy {
                                                                                                body: body,
                                                                                                isEdited: false,
                                                                                                mentions: nil)),
-                                                                 reactions: [],
                                                                  inReplyTo: nil,
                                                                  threadRoot: nil,
                                                                  threadSummary: nil))

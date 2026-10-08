@@ -89,6 +89,8 @@ protocol DeveloperOptionsProtocol: AnyObject {
     var globalSearchEnabled: Bool { get set }
     
     var analyticsConsentState: AnalyticsConsentState { get set }
+    
+    var nativeCallEnabled: Bool { get set }
 }
 
 extension AppSettings: DeveloperOptionsProtocol { }
