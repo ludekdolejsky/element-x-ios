@@ -245,13 +245,13 @@ struct ComposerToolbar: View {
     
     private func sendMessage() {
         context.presendCallback?()
-
+        
         // Let the editor commit pending autocorrection before reading its content.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             context.send(viewAction: .sendMessage)
         }
     }
-
+    
     private func handlePaste(_ providers: [NSItemProvider]) {
         var fallbackProviders = [NSItemProvider]()
         for provider in providers {
@@ -310,12 +310,14 @@ struct ComposerToolbar: View {
                 voiceMessageTrashButton
                     .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
                 VoiceMessageRecordingComposer(recorderState: state)
+                    .modifier(VoiceMessageComposerStyleModifier(context: context))
             }
         case .previewVoiceMessage(let state, let waveform, let isUploading):
             topBarLayout {
                 voiceMessageTrashButton
                     .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
                 voiceMessagePreviewComposer(audioPlayerState: state, waveform: waveform)
+                    .modifier(VoiceMessageComposerStyleModifier(context: context))
                 transcribeVoiceMessageButton
             }
             .disabled(isUploading)
@@ -417,6 +419,24 @@ struct ComposerToolbarButtonStyle: ButtonStyle {
     }
 }
 
+/// Wraps the voice message composer in the same box as the text composer, with the reply header when replying.
+private struct VoiceMessageComposerStyleModifier: ViewModifier {
+    let context: ComposerToolbarViewModel.Context
+    
+    func body(content: Content) -> some View {
+        content
+            .messageComposerStyle(header: header, contentIncludesPadding: true)
+    }
+    
+    private var header: MessageComposerReplyHeader? {
+        context.viewState.voiceMessageReply.map { reply in
+            MessageComposerReplyHeader(replyDetails: reply.replyDetails) {
+                context.send(viewAction: .cancelReply)
+            }
+        }
+    }
+}
+
 // MARK: - Previews
 
 struct ComposerToolbar_Previews: PreviewProvider, TestablePreview {
@@ -430,6 +450,8 @@ struct ComposerToolbar_Previews: PreviewProvider, TestablePreview {
     static let voiceMessageUploadingViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(isUploading: true))
     static let replyLoadingViewModel = ComposerToolbarViewModel.mock(mockMode: .reply(isLoading: true))
     static let replyLoadedViewModel = ComposerToolbarViewModel.mock(mockMode: .reply(isLoading: false))
+    static let voiceMessageReplyViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(isUploading: false, isReplying: true))
+    
     static let suggestionsViewModel = ComposerToolbarViewModel.mock(hasSuggestions: true)
     static let disabledViewModel = ComposerToolbarViewModel.mock(canSend: false)
     
@@ -457,6 +479,7 @@ struct ComposerToolbar_Previews: PreviewProvider, TestablePreview {
         VStack(spacing: 8) {
             ComposerToolbar(context: replyLoadingViewModel.context)
             ComposerToolbar(context: replyLoadedViewModel.context)
+            ComposerToolbar(context: voiceMessageReplyViewModel.context)
         }
         .environmentObject(timelineViewModel.context)
         .previewDisplayName("Reply")

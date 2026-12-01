@@ -20,7 +20,7 @@ struct NitroTaskServiceTests {
                                           deviceId: "DEVICE",
                                           homeserverUrl: "https://example.org",
                                           oauthData: nil,
-                                          slidingSyncVersion: .native)
+                                          slidingSyncVersion: .stable)
         client.userIdReturnValue = "@user:example.org"
         client.roomsReturnValue = []
         client.accountDataEventTypeReturnValue = try NitroTaskIndex(migrationComplete: true,
@@ -94,7 +94,7 @@ struct NitroTaskServiceTests {
                                           deviceId: "DEVICE",
                                           homeserverUrl: "https://example.org",
                                           oauthData: nil,
-                                          slidingSyncVersion: .native)
+                                          slidingSyncVersion: .stable)
         client.userIdReturnValue = "@user:example.org"
         client.roomsReturnValue = []
         client.accountDataEventTypeClosure = { _ in await gate.response() }

@@ -6,6 +6,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import Algorithms
 import Combine
 import Compound
 import MatrixRustSDK
@@ -16,7 +17,7 @@ import SwiftUI
 /// to be configured to display a SwiftUI view and not use any UIKit.
 class TimelineItemCell: UITableViewCell {
     static let reuseIdentifier = "TimelineItemCell"
-
+    
     var item: RoomTimelineItemViewState?
     
     override func prepareForReuse() {
@@ -161,6 +162,9 @@ class TimelineTableViewController: UIViewController {
     /// The table's diffable data source.
     private var dataSource: UITableViewDiffableDataSource<TimelineSection, TimelineItemIdentifier.UniqueID>?
     private lazy var diagnostics = TimelineDiagnostics(tableView: tableView)
+    /// The IDs of the pagination indicators, which aren't part of the timeline's content.
+    private static let paginationIndicatorIDs: Set<TimelineItemIdentifier.UniqueID> = [PaginationIndicatorRoomTimelineItem(position: .start).id.uniqueID,
+                                                                                       PaginationIndicatorRoomTimelineItem(position: .end).id.uniqueID]
     private var cancellables = Set<AnyCancellable>()
     
     var diagnosticsEnabled: Bool {
@@ -188,7 +192,7 @@ class TimelineTableViewController: UIViewController {
             forceReloadTimelineCells()
         }
     }
-
+    
     /// A publisher used to throttle back pagination requests.
     ///
     /// Our view actions get wrapped in a `Task` so it is possible that a second call in
@@ -225,7 +229,7 @@ class TimelineTableViewController: UIViewController {
         _isReadMarkerVisible = isReadMarkerVisible
         _hasNewMessagesAtBottom = hasNewMessagesAtBottom
         _floatingDate = floatingDate
-
+        
         super.init(nibName: nil, bundle: nil)
         
         diagnostics.animationsDisabled = animationsDisabled
@@ -290,7 +294,7 @@ class TimelineTableViewController: UIViewController {
         
         configureDataSource()
     }
-
+    
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not available.")
@@ -411,14 +415,15 @@ class TimelineTableViewController: UIViewController {
         }
         snapshot.appendSections([.main])
         snapshot.appendItems(timelineItemsIDs)
-        diagnostics.snapshotItemCount = snapshot.numberOfMainItems
+        diagnostics.snapshotItemCount = snapshot.mainItemIdentifiers.count
         
         let currentSnapshot = dataSource.snapshot()
         
         // We only animate when new items come at the end of a live timeline, ignoring transitions through empty.
-        let newestItemIdentifier = snapshot.mainItemIdentifiers.first
-        let currentNewestItemIdentifier = currentSnapshot.mainItemIdentifiers.first
-        let newestItemIDChanged = snapshot.numberOfMainItems > 0 && currentSnapshot.numberOfMainItems > 0 && newestItemIdentifier != currentNewestItemIdentifier
+        // A timeline that only shows its pagination indicators is still empty, its first items aren't new messages.
+        let snapshotMainItemIDs = snapshot.mainItemIdentifiers.trimming { Self.paginationIndicatorIDs.contains($0) }
+        let currentMainItemIDs = currentSnapshot.mainItemIdentifiers.trimming { Self.paginationIndicatorIDs.contains($0) }
+        let newestItemIDChanged = !snapshotMainItemIDs.isEmpty && !currentMainItemIDs.isEmpty && snapshotMainItemIDs.first != currentMainItemIDs.first
         let animated = !animationsDisabled && isLive && !isSwitchingTimelines && newestItemIDChanged
         
         let layout: Layout? = if !isLive, newestItemIDChanged {
@@ -456,15 +461,15 @@ class TimelineTableViewController: UIViewController {
             MXLog.info("TimelineDiagnostics force reload skipped dataSource=unavailable request=\(cellReloadRequestID)")
             return
         }
-
+        
         let snapshot = dataSource.snapshot()
-        MXLog.info("TimelineDiagnostics force reload request=\(cellReloadRequestID) items=\(snapshot.numberOfMainItems)")
+        MXLog.info("TimelineDiagnostics force reload request=\(cellReloadRequestID) items=\(snapshot.mainItemIdentifiers.count)")
         dataSource.applySnapshotUsingReloadData(snapshot)
         tableView.setNeedsLayout()
         tableView.layoutIfNeeded()
         diagnostics.recordManualAction("force reload request=\(cellReloadRequestID)")
     }
-
+    
     /// Scrolls to the newest item in the timeline.
     private func scrollToNewestItem(animated: Bool) {
         guard !timelineItemsIDs.isEmpty else {
@@ -774,11 +779,6 @@ extension TimelineTableViewController {
 }
 
 private extension NSDiffableDataSourceSnapshot<TimelineTableViewController.TimelineSection, TimelineItemIdentifier.UniqueID> {
-    var numberOfMainItems: Int {
-        guard sectionIdentifiers.contains(.main) else { return 0 }
-        return numberOfItems(inSection: .main)
-    }
-    
     var mainItemIdentifiers: [TimelineItemIdentifier.UniqueID] {
         guard sectionIdentifiers.contains(.main) else { return [] }
         return itemIdentifiers(inSection: .main)

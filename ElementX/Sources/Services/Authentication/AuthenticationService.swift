@@ -13,13 +13,14 @@ import MatrixRustSDK
 class AuthenticationService: AuthenticationServiceProtocol {
     private var client: ClientProtocol?
     private var sessionDirectories: SessionDirectories
-    private let passphrase: String
+    private let passphrase: Data
     
-    private let userSessionStore: UserSessionStoreProtocol
+    private let userSessionManager: UserSessionManagerProtocol
     private let classicAppManager: ClassicAppManagerProtocol?
     private let clientFactory: ClientFactoryProtocol
     private let appSettings: AppSettings
     private let appHooks: AppHooks
+    private let targetContext: Target.Context
     
     private let homeserverSubject: CurrentValueSubject<LoginHomeserver, Never>
     /// The currently configured homeserver.
@@ -33,20 +34,22 @@ class AuthenticationService: AuthenticationServiceProtocol {
     
     let classicAppAccount: ClassicAppAccount?
     
-    init(userSessionStore: UserSessionStoreProtocol,
+    init(userSessionManager: UserSessionManagerProtocol,
          encryptionKeyProvider: EncryptionKeyProviderProtocol,
          classicAppManager: ClassicAppManagerProtocol?,
          clientFactory: ClientFactoryProtocol = ClientFactory(),
          appSettings: AppSettings,
-         appHooks: AppHooks) {
+         appHooks: AppHooks,
+         targetContext: Target.Context) {
         sessionDirectories = .init()
-        passphrase = encryptionKeyProvider.generateKey().base64EncodedString()
+        passphrase = encryptionKeyProvider.generateKey()
         
-        self.userSessionStore = userSessionStore
+        self.userSessionManager = userSessionManager
         self.classicAppManager = classicAppManager
         self.clientFactory = clientFactory
         self.appSettings = appSettings
         self.appHooks = appHooks
+        self.targetContext = targetContext
         
         do {
             if appSettings.hasSignedInBefore {
@@ -105,7 +108,7 @@ class AuthenticationService: AuthenticationServiceProtocol {
         } catch ClientBuildError.SlidingSyncVersion(let error) {
             MXLog.info("User entered a homeserver that isn't configured for sliding sync: \(error)")
             return .failure(.slidingSyncNotAvailable)
-        } catch RemoteSettingsError.elementProRequired(let serverName) {
+        } catch ClientFactoryError.elementProRequired(let serverName) {
             return .failure(.elementProRequired(serverName: serverName))
         } catch {
             MXLog.error("Failed configuring a server: \(error)")
@@ -116,14 +119,14 @@ class AuthenticationService: AuthenticationServiceProtocol {
     func urlForOAuthLogin(loginHint: String?) async -> Result<OAuthAuthorizationDataProxy, AuthenticationServiceError> {
         guard let client else { return .failure(.oAuthError(.urlFailure)) }
         do {
-            // The create prompt is broken: https://github.com/element-hq/matrix-authentication-service/issues/3429
-            // let prompt: OAuthPrompt = flow == .register ? .create : .consent
+            let supportsCreatePrompt = homeserverSubject.value.loginMode == .oAuth(supportsCreatePrompt: true)
+            let prompt: OAuthPrompt = flow == .register && supportsCreatePrompt ? .create : .consent
             let oAuthData = try await client.urlForOauth(oauthConfiguration: appSettings.oAuthConfiguration.rustValue,
-                                                         prompt: .consent,
+                                                         prompt: prompt,
                                                          loginHint: loginHint,
                                                          deviceId: nil,
                                                          additionalScopes: nil)
-            return .success(OAuthAuthorizationDataProxy(underlyingData: oAuthData))
+            return .success(OAuthAuthorizationDataProxy(underlyingData: oAuthData, homeserver: client.homeserver()))
         } catch {
             MXLog.error("Failed to get URL for OAuth login: \(error)")
             return .failure(.oAuthError(.urlFailure))
@@ -181,7 +184,7 @@ class AuthenticationService: AuthenticationServiceProtocol {
         }
     }
     
-    func loginWithQRCode(data: Data) -> QRLoginProgressPublisher {
+    func loginWithQRCode(data: Data) -> QRLoginOperation {
         let progressSubject = CurrentValueSubject<QRLoginProgress, AuthenticationServiceError>(.starting)
         
         let qrData: QrCodeData
@@ -190,7 +193,7 @@ class AuthenticationService: AuthenticationServiceProtocol {
         } catch {
             MXLog.error("QRCode decode error: \(error)")
             progressSubject.send(completion: .failure(.qrCodeError(.invalidQRCode)))
-            return progressSubject.asCurrentValuePublisher()
+            return QRLoginOperation(progressPublisher: progressSubject.asCurrentValuePublisher())
         }
         
         // n.b. We rely on the SDK checking that the intent of the QR is suitable for us to login with.
@@ -201,7 +204,7 @@ class AuthenticationService: AuthenticationServiceProtocol {
             // is not signed in.
             MXLog.error("The QR code is from a device that is not yet signed in.")
             progressSubject.send(completion: .failure(.qrCodeError(.deviceNotSignedIn)))
-            return progressSubject.asCurrentValuePublisher()
+            return QRLoginOperation(progressPublisher: progressSubject.asCurrentValuePublisher())
         }
         
         // When account provider selection is restricted, make sure the scanned server is allowed.
@@ -215,7 +218,7 @@ class AuthenticationService: AuthenticationServiceProtocol {
                 let error = QRCodeLoginError.providerNotAllowed(scannedProvider: scannedServerNameOrBaseURL,
                                                                 allowedProviders: appSettings.accountProviders.map(\.serverNameOrBaseURL))
                 progressSubject.send(completion: .failure(.qrCodeError(error)))
-                return progressSubject.asCurrentValuePublisher()
+                return QRLoginOperation(progressPublisher: progressSubject.asCurrentValuePublisher())
             }
         }
         
@@ -226,17 +229,17 @@ class AuthenticationService: AuthenticationServiceProtocol {
             progressSubject.send(progress)
         }
         
-        Task {
+        let task = Task {
             do {
                 let client = try await makeClient(serverNameOrBaseURL: scannedServerNameOrBaseURL)
                 let qrCodeHandler = client.newLoginWithQrCodeHandler(oauthConfiguration: appSettings.oAuthConfiguration.rustValue)
-                try await qrCodeHandler.scan(qrCodeData: qrData, progressListener: listener)
-                
-                // Since the QR code login flow includes verification.
-                appSettings.hasRunIdentityConfirmationOnboarding = true
+                let sdkTask = try qrCodeHandler.scan(qrCodeData: qrData, progressListener: listener)
+                try await withTaskCancellationHandler(operation: sdkTask.wait, onCancel: sdkTask.cancel)
                 
                 switch await userSession(for: client) {
                 case .success(let userSession):
+                    // Since the QR code login flow includes verification.
+                    userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
                     progressSubject.send(.signedIn(userSession))
                 case .failure(let error):
                     progressSubject.send(completion: .failure(error))
@@ -244,7 +247,7 @@ class AuthenticationService: AuthenticationServiceProtocol {
             } catch let error as HumanQrLoginError {
                 MXLog.error("QRCode login error: \(error)")
                 progressSubject.send(completion: .failure(error.serviceError))
-            } catch RemoteSettingsError.elementProRequired(let serverName) {
+            } catch ClientFactoryError.elementProRequired(let serverName) {
                 progressSubject.send(completion: .failure(.elementProRequired(serverName: serverName)))
             } catch {
                 MXLog.error("QRCode login unknown error: \(error)")
@@ -252,13 +255,14 @@ class AuthenticationService: AuthenticationServiceProtocol {
             }
         }
         
-        return progressSubject.asCurrentValuePublisher()
+        return QRLoginOperation(progressPublisher: progressSubject.asCurrentValuePublisher(), task: task)
     }
     
     func reset() {
         homeserverSubject.send(LoginHomeserver(accountProvider: appSettings.defaultAccountProvider, loginMode: .unknown))
         flow = .login
         client = nil
+        targetContext.startAuthentication()
     }
     
     // MARK: - Private
@@ -271,21 +275,38 @@ class AuthenticationService: AuthenticationServiceProtocol {
         let client = try await clientFactory.makeAuthenticationClient(serverNameOrBaseURL: serverNameOrBaseURL,
                                                                       sessionDirectories: sessionDirectories,
                                                                       passphrase: passphrase,
-                                                                      clientSessionDelegate: userSessionStore.clientSessionDelegate,
+                                                                      clientSessionDelegate: userSessionManager.clientSessionDelegate,
                                                                       appSettings: appSettings,
                                                                       appHooks: appHooks)
-        try await appHooks.remoteSettingsHook.initializeCache(using: client, applyingTo: appSettings).get()
+        try await appHooks.clientFactoryHook.validateAuthenticationHomeserver(for: client)
+        targetContext.updateAuthentication(homeserver: client.homeserver())
+        let updatedClient = await appHooks.clientFactoryHook.updateAuthenticationClient(client)
         
-        return appHooks.clientFactoryHook.updateAuthenticationClient(client)
+        return appHooks.authenticationServiceHook.updateClient(updatedClient)
     }
     
     private func rotateSessionDirectory() {
-        sessionDirectories.delete()
+        try? sessionDirectories.delete()
         sessionDirectories = .init()
     }
     
     private func userSession(for client: ClientProtocol) async -> Result<UserSessionProtocol, AuthenticationServiceError> {
-        switch await userSessionStore.userSession(for: client, sessionDirectories: sessionDirectories, passphrase: passphrase) {
+        let userID: String
+        do {
+            userID = try client.userId()
+        } catch {
+            MXLog.error("Failed getting the user ID after logging in: \(error)")
+            return .failure(.failedLoggingIn)
+        }
+        
+        if userSessionManager.userIDs.contains(userID) {
+            MXLog.warning("There's already an account logged in as \(userID), logging out the new session.")
+            _ = try? await client.logout()
+            rotateSessionDirectory()
+            return .failure(.accountAlreadyLoggedIn(userID: userID))
+        }
+        
+        switch await userSessionManager.userSession(for: client, sessionDirectories: sessionDirectories, passphrase: passphrase) {
         case .success(let clientProxy):
             return .success(clientProxy)
         case .failure:
@@ -303,7 +324,7 @@ class AuthenticationService: AuthenticationServiceProtocol {
         
         do {
             let client = try await clientFactory.makeInMemoryClient(serverNameOrBaseURL: classicAppAccount.homeserverURL.absoluteString,
-                                                                    clientSessionDelegate: userSessionStore.clientSessionDelegate,
+                                                                    clientSessionDelegate: userSessionManager.clientSessionDelegate,
                                                                     appSettings: appSettings,
                                                                     appHooks: appHooks)
             let loginDetails = await client.homeserverLoginDetails()
@@ -367,7 +388,7 @@ class AuthenticationService: AuthenticationServiceProtocol {
             MXLog.info("Classic app account secrets imported.")
             
             // Importing the secrets automatically verifies the session.
-            appSettings.hasRunIdentityConfirmationOnboarding = true
+            appSettings.userSettings(for: classicAppAccount.userID).account.hasRunIdentityConfirmationOnboarding = true
         } catch {
             MXLog.error("Failed to import secrets for Classic app account: \(error)")
         }
@@ -407,11 +428,12 @@ extension AuthenticationService {
     }
     
     static func mock(classicAppManager: ClassicAppManagerProtocol?) -> AuthenticationService {
-        AuthenticationService(userSessionStore: UserSessionStoreMock(.init()),
+        AuthenticationService(userSessionManager: UserSessionManagerMock(.init()),
                               encryptionKeyProvider: EncryptionKeyProvider(),
                               classicAppManager: classicAppManager,
                               clientFactory: ClientFactoryMock(.init()),
                               appSettings: .volatile(),
-                              appHooks: AppHooks())
+                              appHooks: AppHooks(),
+                              targetContext: .mock)
     }
 }

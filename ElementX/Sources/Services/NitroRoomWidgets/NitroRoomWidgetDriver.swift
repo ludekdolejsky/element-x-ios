@@ -72,27 +72,27 @@ final class NitroRoomWidgetDriver: WidgetCapabilitiesProvider, NitroRoomWidgetDr
             self.settings = nil
             return .failure(.setupFailed)
         }
-
+        
         return .success(url)
     }
-
+    
     func restart() -> Result<Void, NitroRoomWidgetDriverError> {
         guard let settings, let sdkRoom else { return .failure(.setupFailed) }
         stopDriver()
         return startDriver(settings: settings, room: sdkRoom) ? .success(()) : .failure(.setupFailed)
     }
-
+    
     func send(_ message: String) async {
         guard let widgetDriver else { return }
-        _ = await widgetDriver.handle.send(msg: message)
+        _ = widgetDriver.handle.send(msg: message)
     }
-
+    
     func stop() {
         sdkRoom = nil
         settings = nil
         stopDriver()
     }
-
+    
     private func startDriver(settings: WidgetSettings, room: Room) -> Bool {
         let driver: WidgetDriverAndHandle
         do {
@@ -101,7 +101,7 @@ final class NitroRoomWidgetDriver: WidgetCapabilitiesProvider, NitroRoomWidgetDr
             MXLog.error("Failed creating Nitro room widget driver: \(error)")
             return false
         }
-
+        
         let generationID = UUID()
         driverGenerationID = generationID
         widgetDriver = driver
@@ -117,7 +117,7 @@ final class NitroRoomWidgetDriver: WidgetCapabilitiesProvider, NitroRoomWidgetDr
         }
         return true
     }
-
+    
     private func stopDriver() {
         driverGenerationID = nil
         widgetDriver?.driver.stop()
@@ -139,7 +139,11 @@ final class NitroRoomWidgetDriver: WidgetCapabilitiesProvider, NitroRoomWidgetDr
               updateDelayedEvent: false,
               sendDelayedEvent: false,
               downloadFiles: false,
-              rtcTransports: false)
+              rtcTransports: false,
+              rtcLivekitGetToken: false,
+              rtcLivekitDelegateDelayedLeave: false,
+              sendStickyEvent: false,
+              receiveStickyEvent: false)
     }
 }
 

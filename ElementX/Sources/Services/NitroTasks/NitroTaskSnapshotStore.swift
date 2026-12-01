@@ -59,6 +59,11 @@ actor NitroTaskSnapshotStore: NitroTaskSnapshotStoreProtocol {
     private let fileURL: URL
     private let key: SymmetricKey
     
+    init(cacheDirectory: URL, passphrase: Data) {
+        // Existing Nitro caches derive their key from the session's base64 string.
+        self.init(cacheDirectory: cacheDirectory, passphrase: passphrase.base64EncodedString())
+    }
+    
     init(cacheDirectory: URL, passphrase: String) {
         fileURL = cacheDirectory.appending(component: Self.fileName)
         key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: Data(passphrase.utf8)),

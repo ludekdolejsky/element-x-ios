@@ -6,7 +6,8 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
-import UIKit
+import SnapshotTesting
+import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
 
@@ -14,7 +15,7 @@ import XCTest
 class RoomScreenUITests: XCTestCase {
     private let complexClipboardStartMarker = "Nitro clipboard test"
     private let complexClipboardEndMarker = "Konec komplexní zprávy"
-
+    
     func testPlainNoAvatar() async throws {
         let app = Application.launch(.roomPlainNoAvatar)
         
@@ -83,9 +84,9 @@ class RoomScreenUITests: XCTestCase {
         let app = Application.launch(.roomComplexClipboardTimeline, disableTimelineAccessibility: false)
         copyComplexMessage(in: app)
         defer { UIPasteboard.general.items = [] }
-
+        
         pasteIntoComposer(in: app)
-
+        
         let composer = app.textViews[A11yIdentifiers.roomScreen.messageComposer]
         let startMarker = complexClipboardStartMarker
         let endMarker = complexClipboardEndMarker
@@ -95,7 +96,7 @@ class RoomScreenUITests: XCTestCase {
         }, evaluatedWith: composer)
         wait(for: [inserted], timeout: 5)
     }
-
+    
     func testSanitizedCustomEmojiTimeline() {
         let app = Application.launch(.roomSanitizedCustomEmojiTimeline, disableTimelineAccessibility: false)
         let customEmojiMessage = app.textViews.matching(NSPredicate(format: "value BEGINSWITH %@", "Look \u{FFFC} now")).firstMatch
@@ -116,11 +117,11 @@ class RoomScreenUITests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         XCTAssertTrue(message.isHittable)
         message.press(forDuration: 1)
-
+        
         let actionMenu = app.descendants(matching: .any)[A11yIdentifiers.roomScreen.timelineItemActionMenu]
         XCTAssertTrue(actionMenu.waitForExistence(timeout: 5))
         app.buttons["Copy"].tap()
-
+        
         let copyButtons = app.buttons.matching(NSPredicate(format: "label == %@", "Copy"))
         var copyRepresentation: XCUIElement?
         for index in 0..<copyButtons.count {
@@ -137,7 +138,7 @@ class RoomScreenUITests: XCTestCase {
         copyRepresentation.tap()
         XCTAssertTrue(actionMenu.wait(for: \.exists, toEqual: false, timeout: 5))
     }
-
+    
     private func pasteIntoComposer(in app: XCUIApplication) {
         let composer = app.textViews[A11yIdentifiers.roomScreen.messageComposer]
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
@@ -147,7 +148,7 @@ class RoomScreenUITests: XCTestCase {
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
         paste.tap()
     }
-
+    
     func testSmallTimelineWithIncomingAndPagination() async throws {
         let client = try UITestsSignalling.Client(mode: .tests)
         
@@ -191,13 +192,14 @@ class RoomScreenUITests: XCTestCase {
         for _ in 0...5 {
             app.swipeDown()
         }
-        try await app.assertScreenshot() // Assert initial state for comparison.
+        let initialScreenshot = try await app.assertScreenshot(step: 0) // Assert initial state for comparison.
         
         // When a back pagination occurs.
         try await performOperation(.paginate, using: client)
         
         // Then the bottom of the timeline should remain unchanged (with new items having been added above).
-        try await app.assertScreenshot()
+        let paginatedScreenshot = try await app.assertScreenshot(step: 1)
+        assertBottomHalvesMatch(initialScreenshot, paginatedScreenshot)
     }
     
     func testTimelineLayoutAtBottom() async throws {
@@ -288,5 +290,15 @@ class RoomScreenUITests: XCTestCase {
     private func tapMessageComposer(in app: XCUIApplication) async throws {
         app.textViews.element.tap()
         try await Task.sleep(for: .seconds(10)) // Allow the animations to complete
+    }
+    
+    /// Fails the test if the bottom halves of two screenshots differ, using the same tolerance as the snapshots.
+    private func assertBottomHalvesMatch(_ first: UIImage, _ second: UIImage) {
+        let topHalfInsets = UIEdgeInsets(top: first.size.height / 2, left: 0, bottom: 0, right: 0)
+        let diffing = Diffing<UIImage>.image(precision: 0.99, perceptualPrecision: 0.98)
+        guard let difference = diffing.diffV2(first.inset(by: topHalfInsets), second.inset(by: topHalfInsets)) else { return }
+        
+        let (message, _) = difference
+        XCTFail("The bottom of the timeline moved: \(message)")
     }
 }

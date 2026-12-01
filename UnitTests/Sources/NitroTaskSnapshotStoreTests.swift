@@ -11,8 +11,25 @@ import Foundation
 import Testing
 
 struct NitroTaskSnapshotStoreTests {
-    @Test
-    func roundTripsEncryptedTaskSnapshot() async throws {
+    @Test("The binary session key reads snapshots encrypted with its old base64 representation")
+    func binarySessionKey() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let passphrase = Data([0, 255, 1, 128, 42])
+        let writer = NitroTaskSnapshotStore(cacheDirectory: directory, passphrase: passphrase.base64EncodedString())
+        let task = makeTask()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path()).isEmpty)
+        
+        await writer.save(.init(tasks: [task], unavailableRoomCount: 0))
+        let reader = NitroTaskSnapshotStore(cacheDirectory: directory, passphrase: passphrase)
+        let loaded = try #require(await reader.load())
+        
+        #expect(loaded.tasks.first?.id == task.id)
+        #expect(loaded.tasks.first?.metadata == task.metadata)
+    }
+    
+    @Test("Encrypted task snapshots retain metadata and permissions")
+    func snapshotRoundTrip() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskSnapshotStore(cacheDirectory: directory, passphrase: "correct horse battery staple")
@@ -37,8 +54,8 @@ struct NitroTaskSnapshotStoreTests {
         #expect(loadedTask.canEditContent)
     }
     
-    @Test
-    func doesNotPersistTaskContentAsPlaintext() async throws {
+    @Test("Task content is not persisted as plaintext")
+    func encryptedContents() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskSnapshotStore(cacheDirectory: directory, passphrase: "test-passphrase")
@@ -53,8 +70,8 @@ struct NitroTaskSnapshotStoreTests {
         #expect(data.range(of: Data(task.metadata.description?.utf8 ?? "".utf8)) == nil)
     }
     
-    @Test
-    func rejectsSnapshotEncryptedWithAnotherSessionKey() async throws {
+    @Test("A different session key cannot read the snapshot")
+    func wrongSessionKey() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let writer = NitroTaskSnapshotStore(cacheDirectory: directory, passphrase: "first-passphrase")
@@ -65,8 +82,8 @@ struct NitroTaskSnapshotStoreTests {
         #expect(await reader.load() == nil)
     }
     
-    @Test
-    func rejectsLegacySnapshotWithoutCachedPermissions() async throws {
+    @Test("Legacy snapshots without cached permissions are rejected")
+    func legacySnapshot() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let passphrase = "test-passphrase"
@@ -90,8 +107,8 @@ struct NitroTaskSnapshotStoreTests {
         #expect(!FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)))
     }
     
-    @Test
-    func doesNotRecreateDeletedSessionDirectory() async throws {
+    @Test("Saving does not recreate a deleted session directory")
+    func deletedSessionDirectory() async throws {
         let directory = try temporaryDirectory()
         let store = NitroTaskSnapshotStore(cacheDirectory: directory, passphrase: "test-passphrase")
         try FileManager.default.removeItem(at: directory)

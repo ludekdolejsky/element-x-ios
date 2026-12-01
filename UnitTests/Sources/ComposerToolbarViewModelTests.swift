@@ -8,14 +8,12 @@
 
 import Combine
 @testable import ElementX
-import Foundation
 import MatrixRustSDK
+import SwiftUI
 import Testing
-import UIKit
 import UniformTypeIdentifiers
 import WysiwygComposer
 
-@MainActor
 final class ComposerToolbarViewModelTests {
     private var wysiwygViewModel: WysiwygComposerViewModel!
     private var viewModel: ComposerToolbarViewModel!
@@ -25,7 +23,7 @@ final class ComposerToolbarViewModelTests {
     private var cancellables = Set<AnyCancellable>()
     
     init() {
-        setUpViewModel()
+        setupViewModel()
     }
     
     @Test
@@ -66,13 +64,13 @@ final class ComposerToolbarViewModelTests {
     
     @Test
     func formattingToolbarIsCollapsedByDefault() {
-        setUpViewModel(formattingEnabled: nil)
+        setupViewModel(formattingEnabled: nil)
         #expect(!viewModel.state.bindings.composerFormattingEnabled)
     }
     
     @Test
     func defaultPlainComposerSendsTypedText() async throws {
-        setUpViewModel(formattingEnabled: nil)
+        setupViewModel(formattingEnabled: nil)
         viewModel.context.plainComposerText = .init(string: "Hello from the plain composer")
         let deferred = deferFulfillment(viewModel.actions) { action in
             guard case let .sendMessage(plain, html, _, _) = action else { return false }
@@ -88,7 +86,7 @@ final class ComposerToolbarViewModelTests {
     
     @Test
     func togglingFormattingTransfersComposerContent() async throws {
-        setUpViewModel(formattingEnabled: false)
+        setupViewModel(formattingEnabled: false)
         viewModel.context.plainComposerText = .init(string: "Hello **Nitro**")
         let richContentLoaded = deferFulfillment(wysiwygViewModel.$attributedContent) { content in
             content.text.string == "Hello Nitro"
@@ -106,7 +104,7 @@ final class ComposerToolbarViewModelTests {
     
     @Test
     func togglingFormattingPreservesPlainComposerMentions() async throws {
-        setUpViewModel(formattingEnabled: false)
+        setupViewModel(formattingEnabled: false)
         viewModel.process(timelineAction: .setText(plainText: "Hello [Alice](https://matrix.to/#/@alice:example.org) and @room",
                                                    htmlText: nil))
         let richContentLoaded = deferFulfillment(wysiwygViewModel.$attributedContent) { content in
@@ -129,7 +127,7 @@ final class ComposerToolbarViewModelTests {
     
     @Test
     func togglingFormattingPreservesRichComposerMentions() async throws {
-        setUpViewModel(formattingEnabled: true)
+        setupViewModel(formattingEnabled: true)
         wysiwygViewModel.setHtmlContent("""
         Hello <a href="https://matrix.to/#/@alice:example.org">Alice</a>, \
         visit <a href="https://matrix.to/#/%23nitro:example.org">Nitro</a> and notify @room
@@ -187,14 +185,14 @@ final class ComposerToolbarViewModelTests {
                                              .init(suggestionType: .user(.init(id: "@user_mention_2:matrix.org", displayName: "User 2", avatarURL: nil)), range: .init(), rawSuggestionText: "")]
         let mockCompletionSuggestionService = CompletionSuggestionServiceMock(configuration: .init(suggestions: suggestions))
         
-        let appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
         
         viewModel = ComposerToolbarViewModel(roomProxy: JoinedRoomProxyMock(.init()),
                                              wysiwygViewModel: wysiwygViewModel,
                                              completionSuggestionService: mockCompletionSuggestionService,
                                              mediaProvider: MediaProviderMock(.init()),
                                              mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
-                                             appSettings: appSettings,
+                                             userSettings: userSettings,
                                              analyticsService: AnalyticsServiceMock(.init()),
                                              composerDraftService: draftServiceMock)
         
@@ -252,10 +250,9 @@ final class ComposerToolbarViewModelTests {
         #expect(wysiwygViewModel.content.html == string)
     }
     
-    @Test
-    func userMentionPillInRTE() async {
+    @Test("User mentions become editor attachments after the composer appears")
+    func userMentionInRichComposer() {
         viewModel.context.send(viewAction: .composerAppeared)
-        await Task.yield()
         let userID = "@test:matrix.org"
         let suggestion = SuggestionItem(suggestionType: .user(.init(id: userID, displayName: "Test", avatarURL: nil)), range: .init(), rawSuggestionText: "")
         viewModel.context.send(viewAction: .selectedSuggestion(suggestion))
@@ -264,10 +261,9 @@ final class ComposerToolbarViewModelTests {
         #expect(attachment?.pillData?.type == .user(userID: userID))
     }
     
-    @Test
-    func roomMentionPillInRTE() async {
+    @Test("Room mentions become editor attachments after the composer appears")
+    func roomMentionInRichComposer() {
         viewModel.context.send(viewAction: .composerAppeared)
-        await Task.yield()
         let roomAlias = "#test:matrix.org"
         let suggestion = SuggestionItem(suggestionType: .room(.init(id: "room-id", canonicalAlias: roomAlias, name: "Room", avatar: .room(id: "room-id", name: "Room", avatarURL: nil))), range: .init(), rawSuggestionText: "")
         viewModel.context.send(viewAction: .selectedSuggestion(suggestion))
@@ -276,10 +272,9 @@ final class ComposerToolbarViewModelTests {
         #expect(attachment?.pillData?.type == .roomAlias(roomAlias))
     }
     
-    @Test
-    func allUsersMentionPillInRTE() async {
+    @Test("Room-wide mentions become editor attachments after the composer appears")
+    func roomWideMentionInRichComposer() {
         viewModel.context.send(viewAction: .composerAppeared)
-        await Task.yield()
         let suggestion = SuggestionItem(suggestionType: .allUsers(.room(id: "", name: nil, avatarURL: nil)), range: .init(), rawSuggestionText: "")
         viewModel.context.send(viewAction: .selectedSuggestion(suggestion))
         
@@ -307,17 +302,16 @@ final class ComposerToolbarViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    func sendCustomEmoji() async throws {
+    @Test("A custom emoji from the picker retains escaped Matrix HTML without recording usage twice")
+    func customEmojiFromPicker() async throws {
         let customEmoji = try CustomEmoji(shortcode: "party\"",
                                           body: "A&B \"<>\"",
                                           imageURL: #require(URL(string: "mxc://example.org/party")))
-        let emoji = EmojiPickerEmojiViewData(id: "party",
-                                             value: ":party:",
-                                             label: "Party",
-                                             customEmoji: customEmoji)
+        let emoji = try EmojiPickerItem.customImage(.init(shortcode: customEmoji.shortcode,
+                                                          body: customEmoji.body,
+                                                          mediaSource: MediaSourceProxy(url: customEmoji.imageURL, mimeType: nil)))
         let emojiProvider = ComposerTestEmojiProvider(categories: [])
-        setUpViewModel(emojiProvider: emojiProvider)
+        setupViewModel(emojiProvider: emojiProvider)
         let expectedHTML = #"<img data-mx-emoticon src="mxc://example.org/party" alt="A&amp;B &quot;&lt;&gt;&quot;" title="party&quot;" height="32" />"#
         let deferred = deferFulfillment(viewModel.actions) { action in
             guard case let .sendMessage(plain, html, mode, intentionalMentions) = action else {
@@ -328,14 +322,11 @@ final class ComposerToolbarViewModelTests {
                 mode == .default &&
                 intentionalMentions == .empty
         }
-        let usageRecorded = deferFulfillment(emojiProvider.usageRecordedPublisher) { true }
         
         viewModel.sendEmoji(emoji)
         
         try await deferred.fulfill()
-        try await usageRecorded.fulfill()
-        #expect(emojiProvider.recordedUsages.first?.emoji == customEmoji.imageURL.absoluteString)
-        #expect(emojiProvider.recordedUsages.first?.shortcode == customEmoji.shortcode)
+        #expect(emojiProvider.recordedUsages.isEmpty)
     }
     
     @Test
@@ -343,15 +334,15 @@ final class ComposerToolbarViewModelTests {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let emojiItem = EmojiItem(label: "Meatspin",
-                                  unicode: ":meatspin:",
-                                  keywords: [],
-                                  shortcodes: ["meatspin"],
-                                  customEmoji: customEmoji)
+        let emojiItem = NitroComposerEmoji(label: "Meatspin",
+                                           unicode: ":meatspin:",
+                                           keywords: [],
+                                           shortcodes: ["meatspin"],
+                                           customEmoji: customEmoji)
         let suggestion = SuggestionItem(suggestionType: .emoji(emojiItem),
                                         range: .init(location: 0, length: 6),
                                         rawSuggestionText: "meats")
-        setUpViewModel(formattingEnabled: false)
+        setupViewModel(formattingEnabled: false)
         viewModel.context.plainComposerText = .init(string: ":meats")
         viewModel.context.selectedRange = .init(location: 6, length: 0)
         
@@ -366,11 +357,11 @@ final class ComposerToolbarViewModelTests {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let emojiItem = EmojiItem(label: "Meatspin",
-                                  unicode: ":meatspin:",
-                                  keywords: [],
-                                  shortcodes: ["meatspin"],
-                                  customEmoji: customEmoji)
+        let emojiItem = NitroComposerEmoji(label: "Meatspin",
+                                           unicode: ":meatspin:",
+                                           keywords: [],
+                                           shortcodes: ["meatspin"],
+                                           customEmoji: customEmoji)
         let suggestion = SuggestionItem(suggestionType: .emoji(emojiItem),
                                         range: .init(location: 4, length: 4),
                                         rawSuggestionText: "mea")
@@ -385,14 +376,14 @@ final class ComposerToolbarViewModelTests {
     
     @Test
     func selectedSystemEmojiSuggestionUsesUnicodeWithCollapsedToolbar() {
-        let emojiItem = EmojiItem(label: "Grinning face",
-                                  unicode: "😀",
-                                  keywords: ["smile"],
-                                  shortcodes: ["grinning"])
+        let emojiItem = NitroComposerEmoji(label: "Grinning face",
+                                           unicode: "😀",
+                                           keywords: ["smile"],
+                                           shortcodes: ["grinning"])
         let suggestion = SuggestionItem(suggestionType: .emoji(emojiItem),
                                         range: .init(location: 4, length: 4),
                                         rawSuggestionText: "gri")
-        setUpViewModel(formattingEnabled: false)
+        setupViewModel(formattingEnabled: false)
         viewModel.context.plainComposerText = .init(string: "Say :gri now")
         viewModel.context.selectedRange = .init(location: 8, length: 0)
         
@@ -476,12 +467,12 @@ final class ComposerToolbarViewModelTests {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let emojiItem = EmojiItem(label: "Meatspin",
-                                  unicode: ":meatspin:",
-                                  keywords: [],
-                                  shortcodes: ["meatspin"],
-                                  customEmoji: customEmoji)
-        setUpViewModel(emojiProvider: ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [emojiItem])]))
+        let emojiItem = NitroComposerEmoji(label: "Meatspin",
+                                           unicode: ":meatspin:",
+                                           keywords: [],
+                                           shortcodes: ["meatspin"],
+                                           customEmoji: customEmoji)
+        setupViewModel(emojiProvider: ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [emojiItem])]))
         wysiwygViewModel.setMarkdownContent("Hello :meatspin:")
         let deferred = deferFulfillment(viewModel.actions) { action in
             guard case let .sendMessage(plain, html, _, _) = action else { return false }
@@ -500,12 +491,12 @@ final class ComposerToolbarViewModelTests {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let emojiItem = EmojiItem(label: "Meatspin",
-                                  unicode: ":meatspin:",
-                                  keywords: [],
-                                  shortcodes: ["meatspin"],
-                                  customEmoji: customEmoji)
-        setUpViewModel(emojiProvider: ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [emojiItem])]),
+        let emojiItem = NitroComposerEmoji(label: "Meatspin",
+                                           unicode: ":meatspin:",
+                                           keywords: [],
+                                           shortcodes: ["meatspin"],
+                                           customEmoji: customEmoji)
+        setupViewModel(emojiProvider: ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [emojiItem])]),
                        formattingEnabled: false)
         let source = "**literal** <tag> :meatspin:\n_next_"
         viewModel.context.plainComposerText = .init(string: source)
@@ -526,12 +517,12 @@ final class ComposerToolbarViewModelTests {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let emojiItem = EmojiItem(label: "Meatspin",
-                                  unicode: ":meatspin:",
-                                  keywords: [],
-                                  shortcodes: ["meatspin"],
-                                  customEmoji: customEmoji)
-        setUpViewModel(emojiProvider: ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [emojiItem])]))
+        let emojiItem = NitroComposerEmoji(label: "Meatspin",
+                                           unicode: ":meatspin:",
+                                           keywords: [],
+                                           shortcodes: ["meatspin"],
+                                           customEmoji: customEmoji)
+        setupViewModel(emojiProvider: ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [emojiItem])]))
         wysiwygViewModel.setMarkdownContent("**Hello** :meatspin:")
         let expectedPlain = wysiwygViewModel.content.markdown
         #expect(expectedPlain.contains(":meatspin:"))
@@ -553,14 +544,14 @@ final class ComposerToolbarViewModelTests {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let emojiItem = EmojiItem(label: "Meatspin",
-                                  unicode: ":meatspin:",
-                                  keywords: [],
-                                  shortcodes: ["meatspin"],
-                                  customEmoji: customEmoji)
+        let emojiItem = NitroComposerEmoji(label: "Meatspin",
+                                           unicode: ":meatspin:",
+                                           keywords: [],
+                                           shortcodes: ["meatspin"],
+                                           customEmoji: customEmoji)
         let emojiProvider = ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [emojiItem])],
                                                       cacheLoaded: false)
-        setUpViewModel(emojiProvider: emojiProvider)
+        setupViewModel(emojiProvider: emojiProvider)
         wysiwygViewModel.setMarkdownContent("Hello :meatspin:")
         let deferred = deferFulfillment(viewModel.actions) { action in
             guard case let .sendMessage(plain, html, _, _) = action else { return false }
@@ -580,12 +571,12 @@ final class ComposerToolbarViewModelTests {
         let providerEmoji = try CustomEmoji(shortcode: "shared",
                                             body: "Provider",
                                             imageURL: #require(URL(string: "mxc://provider.example/asset")))
-        let providerItem = EmojiItem(label: "Provider",
-                                     unicode: ":shared:",
-                                     keywords: [],
-                                     shortcodes: ["shared"],
-                                     customEmoji: providerEmoji)
-        setUpViewModel(emojiProvider: ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [providerItem])]))
+        let providerItem = NitroComposerEmoji(label: "Provider",
+                                              unicode: ":shared:",
+                                              keywords: [],
+                                              shortcodes: ["shared"],
+                                              customEmoji: providerEmoji)
+        setupViewModel(emojiProvider: ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [providerItem])]))
         viewModel.context.composerFormattingEnabled = formattingEnabled
         let sourceHTML = #"Hello <img data-mx-emoticon src="mxc://original.example/asset" alt="Original" title="shared" height="32" />"#
         viewModel.process(timelineAction: .setText(plainText: "Hello :shared:", htmlText: sourceHTML))
@@ -637,7 +628,7 @@ final class ComposerToolbarViewModelTests {
         let draftHTML = try #require(draft.htmlText)
         #expect(draftHTML.contains("mxc://original.example/asset"))
         
-        setUpViewModel { .success(draft) }
+        setupViewModel { .success(draft) }
         await viewModel.loadDraft()
         #expect(!viewModel.context.composerFormattingEnabled)
         #expect(viewModel.context.plainComposerText.string == "Hello :shared:")
@@ -655,12 +646,12 @@ final class ComposerToolbarViewModelTests {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let emojiItem = EmojiItem(label: "Meatspin",
-                                  unicode: ":meatspin:",
-                                  keywords: [],
-                                  shortcodes: ["meatspin"],
-                                  customEmoji: customEmoji)
-        setUpViewModel(emojiProvider: ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [emojiItem])]),
+        let emojiItem = NitroComposerEmoji(label: "Meatspin",
+                                           unicode: ":meatspin:",
+                                           keywords: [],
+                                           shortcodes: ["meatspin"],
+                                           customEmoji: customEmoji)
+        setupViewModel(emojiProvider: ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [emojiItem])]),
                        isEncrypted: true,
                        formattingEnabled: false)
         viewModel.context.plainComposerText = .init(string: ":meatspin:")
@@ -914,7 +905,7 @@ final class ComposerToolbarViewModelTests {
         #expect(viewModel.context.plainComposerText == NSAttributedString(string: "Hello world!"))
     }
     
-    @Test
+    @Test("A saved reply loads its details after first presenting its loading state")
     func restoreReply() async throws {
         let testEventID = "testID"
         let text = "Hello world!"
@@ -933,9 +924,12 @@ final class ComposerToolbarViewModelTests {
         let deferredReplyLoaded = deferFulfillment(viewModel.context.$viewState) {
             $0.composerMode == .reply(eventID: testEventID, replyDetails: loadedReply, isThread: true)
         }
+        let (replyRelease, continuation) = AsyncStream<Void>.makeStream()
+        defer { continuation.finish() }
+        let released = deferFulfillment(replyRelease, timeout: .seconds(5)) { true }
         draftServiceMock.getReplyEventIDClosure = { eventID in
             #expect(eventID == testEventID)
-            try? await Task.sleep(for: .seconds(1))
+            _ = try? await released.fulfill()
             return .success(.init(details: loadedReply,
                                   isThreaded: true))
         }
@@ -948,14 +942,15 @@ final class ComposerToolbarViewModelTests {
                                                        isThread: false))
         #expect(viewModel.context.plainComposerText == NSAttributedString(string: text))
         
+        continuation.yield()
         try await deferredReplyLoaded.fulfill()
         #expect(viewModel.state.composerMode == .reply(eventID: testEventID,
                                                        replyDetails: loadedReply,
                                                        isThread: true))
     }
     
-    @Test
-    func restoreReplyAndCancelReplyMode() async throws {
+    @Test("Cancelling a restored reply ignores its late details")
+    func cancelRestoredReply() async throws {
         let testEventID = "testID"
         let text = "Hello world!"
         let loadedReply = TimelineItemReplyDetails.loaded(sender: .init(id: "userID", displayName: "Username"),
@@ -971,10 +966,13 @@ final class ComposerToolbarViewModelTests {
         
         let replyLoadedSubject = PassthroughSubject<Void, Never>()
         let deferredReplyLoaded = deferFulfillment(replyLoadedSubject) { _ in true }
+        let (replyRelease, continuation) = AsyncStream<Void>.makeStream()
+        defer { continuation.finish() }
+        let released = deferFulfillment(replyRelease, timeout: .seconds(5)) { true }
         draftServiceMock.getReplyEventIDClosure = { eventID in
             defer { replyLoadedSubject.send(()) }
             #expect(eventID == testEventID)
-            try? await Task.sleep(for: .seconds(1))
+            _ = try? await released.fulfill()
             return .success(.init(details: loadedReply,
                                   isThreaded: true))
         }
@@ -989,6 +987,7 @@ final class ComposerToolbarViewModelTests {
         
         // Now we change the state to cancel the reply mode update
         viewModel.process(viewAction: .cancelReply)
+        continuation.yield()
         try await deferredReplyLoaded.fulfill()
         #expect(viewModel.state.composerMode == .default)
     }
@@ -1245,7 +1244,7 @@ extension ComposerToolbarViewModelTests {
     func restoreDoesntOverwriteInitialText() async {
         let sharedText = "Some shared text"
         var draftLoadCalled = false
-        setUpViewModel(initialText: sharedText) {
+        setupViewModel(initialText: sharedText) {
             draftLoadCalled = true
             return .success(.init(plainText: "Hello world!",
                                   htmlText: nil,
@@ -1276,14 +1275,14 @@ extension ComposerToolbarViewModelTests {
         let mockSubject = CurrentValueSubject<[IdentityStatusChange], Never>([])
         roomProxyMock.identityStatusChangesPublisher = mockSubject.asCurrentValuePublisher()
         
-        let appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
         
         viewModel = ComposerToolbarViewModel(roomProxy: roomProxyMock,
                                              wysiwygViewModel: wysiwygViewModel,
                                              completionSuggestionService: mockCompletionSuggestionService,
                                              mediaProvider: MediaProviderMock(.init()),
                                              mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
-                                             appSettings: appSettings,
+                                             userSettings: userSettings,
                                              analyticsService: AnalyticsServiceMock(.init()),
                                              composerDraftService: draftServiceMock)
         
@@ -1319,14 +1318,14 @@ extension ComposerToolbarViewModelTests {
         
         roomProxyMock.identityStatusChangesPublisher = mockSubject.asCurrentValuePublisher()
         
-        let appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
         
         viewModel = ComposerToolbarViewModel(roomProxy: roomProxyMock,
                                              wysiwygViewModel: wysiwygViewModel,
                                              completionSuggestionService: mockCompletionSuggestionService,
                                              mediaProvider: MediaProviderMock(.init()),
                                              mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
-                                             appSettings: appSettings,
+                                             userSettings: userSettings,
                                              analyticsService: AnalyticsServiceMock(.init()),
                                              composerDraftService: draftServiceMock)
         
@@ -1338,7 +1337,7 @@ extension ComposerToolbarViewModelTests {
         try await fulfillment.fulfill()
         
         // There are 2 violations, ensure that resolving the first one is not enough.
-        let failure = deferFailure(viewModel.context.$viewState, timeout: .seconds(1), message: "Composer should still be disabled") { $0.canSend == true }
+        let failure = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300), message: "Composer should still be disabled") { $0.canSend == true }
         mockSubject.send([IdentityStatusChange(userId: "@alice:localhost", changedTo: .pinned)])
         try await failure.fulfill()
         
@@ -1359,24 +1358,190 @@ extension ComposerToolbarViewModelTests {
         }
         
         roomProxyMock.identityStatusChangesPublisher = CurrentValueSubject([IdentityStatusChange(userId: "@alice:localhost", changedTo: .pinViolation)]).asCurrentValuePublisher()
-        let appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
         
         viewModel = ComposerToolbarViewModel(roomProxy: roomProxyMock,
                                              wysiwygViewModel: wysiwygViewModel,
                                              completionSuggestionService: mockCompletionSuggestionService,
                                              mediaProvider: MediaProviderMock(.init()),
                                              mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
-                                             appSettings: appSettings,
+                                             userSettings: userSettings,
                                              analyticsService: AnalyticsServiceMock(.init()),
                                              composerDraftService: draftServiceMock)
         
         let deferred = deferFulfillment(viewModel.context.$viewState, message: "Composer should be enabled") { $0.canSend == true }
         try await deferred.fulfill()
     }
+    
+    // MARK: - Voice message replies
+    
+    @Test("Finishing transcription restores the reply before inserting text")
+    func transcribedVoiceReply() {
+        #expect(viewModel.state.composerMode == .default)
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: true)))
+        #expect(viewModel.state.voiceMessageReply == replyMode.reply)
+        
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        viewModel.process(timelineAction: .setMode(mode: .default))
+        viewModel.process(timelineAction: .setText(plainText: "Recorded transcript", htmlText: nil))
+        
+        #expect(viewModel.state.composerMode == replyMode)
+        #expect(viewModel.state.voiceMessageReply == nil)
+    }
+    
+    @Test
+    func voiceMessageIsSentAsReply() {
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: false)))
+        
+        var sentReplyEventID: String?
+        viewModel.actions
+            .sink { action in
+                if case .voiceMessage(.send(let inReplyToEventID)) = action {
+                    sentReplyEventID = inReplyToEventID
+                }
+            }
+            .store(in: &cancellables)
+        viewModel.process(viewAction: .sendMessage)
+        
+        #expect(sentReplyEventID == "testID")
+    }
+    
+    @Test
+    func discardingVoiceMessageRestoresReply() {
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        #expect(viewModel.state.voiceMessageReply == replyMode.reply)
+        
+        viewModel.process(timelineAction: .setMode(mode: .default))
+        #expect(viewModel.state.composerMode == replyMode)
+        #expect(viewModel.state.voiceMessageReply == nil)
+    }
+    
+    @Test
+    func sendingVoiceMessageClearsReply() {
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        viewModel.process(timelineAction: .setMode(mode: voicePreviewMode(isUploading: true)))
+        
+        viewModel.process(timelineAction: .setMode(mode: .default))
+        #expect(viewModel.state.composerMode == .default)
+        #expect(viewModel.state.voiceMessageReply == nil)
+    }
+    
+    @Test
+    func cancellingReplyKeepsVoiceMessage() {
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        let recordMode = ComposerMode.recordVoiceMessage(state: AudioRecorderState())
+        viewModel.process(timelineAction: .setMode(mode: recordMode))
+        
+        viewModel.process(viewAction: .cancelReply)
+        #expect(viewModel.state.composerMode == recordMode)
+        #expect(viewModel.state.voiceMessageReply == nil)
+    }
+    
+    @Test
+    func replyingToAnotherMessageKeepsVoiceMessage() {
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        let previewMode = voicePreviewMode(isUploading: false)
+        viewModel.process(timelineAction: .setMode(mode: previewMode))
+        
+        let otherReplyMode = ComposerMode.reply(eventID: "otherID", replyDetails: .loading(eventID: "otherID"), isThread: false)
+        viewModel.process(timelineAction: .setMode(mode: otherReplyMode))
+        #expect(viewModel.state.composerMode == previewMode)
+        #expect(viewModel.state.voiceMessageReply == otherReplyMode.reply)
+    }
+    
+    @Test
+    func editingWhileComposingVoiceMessageDropsStoredReply() {
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        
+        viewModel.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("editID"), type: .default)))
+        #expect(viewModel.state.voiceMessageReply == nil)
+    }
+    
+    @Test
+    func discardingVoiceMessageDoesNotFocusComposer() {
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        viewModel.context.composerFocused = false
+        
+        viewModel.process(timelineAction: .setMode(mode: .default))
+        #expect(viewModel.state.composerMode == replyMode)
+        #expect(!viewModel.context.composerFocused)
+    }
+    
+    @Test("A restored reply finishes loading while a voice message is recorded")
+    func replyLoadingDuringRecording() async throws {
+        let loadedReply = TimelineItemReplyDetails.loaded(sender: .init(id: "userID"),
+                                                          eventID: "testID",
+                                                          eventContent: .message(.text(.init(body: "Reply text"))))
+        draftServiceMock.loadDraftClosure = {
+            .success(.init(plainText: "", htmlText: nil, draftType: .reply(eventID: "testID")))
+        }
+        let (replyRelease, continuation) = AsyncStream<Void>.makeStream()
+        defer { continuation.finish() }
+        let released = deferFulfillment(replyRelease, timeout: .seconds(5)) { true }
+        draftServiceMock.getReplyEventIDClosure = { _ in
+            _ = try? await released.fulfill()
+            return .success(.init(details: loadedReply, isThreaded: false))
+        }
+        await viewModel.loadDraft()
+        
+        let recordMode = ComposerMode.recordVoiceMessage(state: AudioRecorderState())
+        let deferredReplyLoaded = deferFulfillment(viewModel.context.$viewState) {
+            $0.voiceMessageReply == .init(eventID: "testID", replyDetails: loadedReply, isThread: false)
+        }
+        viewModel.process(timelineAction: .setMode(mode: recordMode))
+        continuation.yield()
+        
+        try await deferredReplyLoaded.fulfill()
+        #expect(viewModel.state.composerMode == recordMode)
+    }
+    
+    @Test
+    func saveDraftWhileRecordingVoiceMessageKeepsReply() async throws {
+        viewModel.context.composerFormattingEnabled = false
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        
+        var capturedDraft: ComposerDraftProxy?
+        await waitForConfirmation("Save draft") { confirmation in
+            draftServiceMock.saveDraftClosure = { draft in
+                capturedDraft = draft
+                confirmation()
+                return .success(())
+            }
+            viewModel.saveDraft()
+        }
+        
+        let draft = try #require(capturedDraft)
+        #expect(draft.draftType == .reply(eventID: "testID"))
+        #expect(!draftServiceMock.clearDraftCalled)
+    }
 }
 
 private extension ComposerToolbarViewModelTests {
     // MARK: - Helpers
+    
+    private var replyMode: ComposerMode {
+        .reply(eventID: "testID",
+               replyDetails: .loaded(sender: .init(id: ""),
+                                     eventID: "testID",
+                                     eventContent: .message(.text(.init(body: "reply text")))),
+               isThread: false)
+    }
+    
+    private func voicePreviewMode(isUploading: Bool) -> ComposerMode {
+        .previewVoiceMessage(state: AudioPlayerState(id: .recorderPreview, title: L10n.commonVoiceMessage, duration: 10.0),
+                             waveform: .data([1.0]),
+                             isUploading: isUploading)
+    }
     
     private func collectSentMessages() -> CurrentValueSubject<[ComposerToolbarViewModelAction], Never> {
         let subject = CurrentValueSubject<[ComposerToolbarViewModelAction], Never>([])
@@ -1390,7 +1555,7 @@ private extension ComposerToolbarViewModelTests {
         return subject
     }
     
-    private func setUpViewModel(initialText: String? = nil,
+    private func setupViewModel(initialText: String? = nil,
                                 loadDraftClosure: (() async -> Result<ComposerDraftProxy?, ComposerDraftServiceError>)? = nil,
                                 emojiProvider: EmojiProviderProtocol? = nil,
                                 isEncrypted: Bool = false,
@@ -1404,7 +1569,8 @@ private extension ComposerToolbarViewModelTests {
             draftServiceMock.loadDraftClosure = loadDraftClosure
         }
         
-        appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
+        appSettings = userSettings.app
         
         viewModel = ComposerToolbarViewModel(initialText: initialText,
                                              roomProxy: JoinedRoomProxyMock(.init(isEncrypted: isEncrypted,
@@ -1413,7 +1579,7 @@ private extension ComposerToolbarViewModelTests {
                                              completionSuggestionService: completionSuggestionServiceMock,
                                              mediaProvider: MediaProviderMock(.init()),
                                              mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
-                                             appSettings: appSettings,
+                                             userSettings: userSettings,
                                              analyticsService: AnalyticsServiceMock(.init()),
                                              composerDraftService: draftServiceMock,
                                              emojiProvider: emojiProvider,
@@ -1425,62 +1591,62 @@ private extension ComposerToolbarViewModelTests {
 }
 
 extension ComposerToolbarViewModelTests {
-    @Test
-    func sendStandardEmojiRecordsUsage() async throws {
-        let emoji = EmojiPickerEmojiViewData(id: "wave",
-                                             value: "👋",
-                                             label: "Wave",
-                                             customEmoji: nil)
+    @Test("Sending a system emoji preserves its text without recording picker usage twice")
+    func systemEmojiFromPicker() async throws {
+        let emoji = EmojiPickerItem.emoji("👋")
         let emojiProvider = ComposerTestEmojiProvider(categories: [])
-        setUpViewModel(emojiProvider: emojiProvider)
-        let usageRecorded = deferFulfillment(emojiProvider.usageRecordedPublisher) { true }
+        setupViewModel(emojiProvider: emojiProvider)
+        let sent = deferFulfillment(viewModel.actions) { action in
+            guard case let .sendMessage(plain, _, _, _) = action else { return false }
+            return plain == "👋"
+        }
         
         viewModel.sendEmoji(emoji)
         
-        try await usageRecorded.fulfill()
-        #expect(emojiProvider.recordedUsages.first?.emoji == "👋")
-        #expect(emojiProvider.recordedUsages.first?.shortcode == nil)
+        try await sent.fulfill()
+        #expect(emojiProvider.recordedUsages.isEmpty)
     }
     
-    @Test
-    func customEmojiPickerUsageWaitsForMediaAcknowledgement() async throws {
+    @Test("Encrypted-room custom emoji sending waits for media consent")
+    func customEmojiMediaConsent() async throws {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let emoji = EmojiPickerEmojiViewData(id: "meatspin",
-                                             value: ":meatspin:",
-                                             label: "Meatspin",
-                                             customEmoji: customEmoji)
+        let emoji = try EmojiPickerItem.customImage(.init(shortcode: customEmoji.shortcode,
+                                                          body: customEmoji.body,
+                                                          mediaSource: MediaSourceProxy(url: customEmoji.imageURL, mimeType: nil)))
         let emojiProvider = ComposerTestEmojiProvider(categories: [])
-        setUpViewModel(emojiProvider: emojiProvider, isEncrypted: true)
+        setupViewModel(emojiProvider: emojiProvider, isEncrypted: true)
         let alertDeferred = deferFulfillment(viewModel.context.$viewState) { $0.bindings.alertInfo != nil }
-        let usageRecorded = deferFulfillment(emojiProvider.usageRecordedPublisher) { true }
+        let sent = deferFulfillment(viewModel.actions) { action in
+            guard case let .sendMessage(_, html, _, _) = action else { return false }
+            return html?.contains("data-mx-emoticon") == true
+        }
         
         viewModel.sendEmoji(emoji)
         try await alertDeferred.fulfill()
         #expect(emojiProvider.recordedUsages.isEmpty)
         
         viewModel.context.alertInfo?.secondaryButton?.action?()
-        try await usageRecorded.fulfill()
-        #expect(emojiProvider.recordedUsages.first?.emoji == customEmoji.imageURL.absoluteString)
-        #expect(emojiProvider.recordedUsages.first?.shortcode == customEmoji.shortcode)
+        try await sent.fulfill()
+        #expect(emojiProvider.recordedUsages.isEmpty)
     }
     
     @Test
     func enablesNitroTaskCreationWithRoomPermissions() {
-        setUpViewModel(nitroTasksEnabled: true)
+        setupViewModel(nitroTasksEnabled: true)
         
         #expect(viewModel.context.viewState.canCreateNitroTask)
     }
     
     @Test
     func disablesNitroTaskCreationWithoutRequiredPermissions() {
-        setUpViewModel(nitroTasksEnabled: true,
+        setupViewModel(nitroTasksEnabled: true,
                        powerLevelsConfiguration: .init(canUserPin: false))
         
         #expect(!viewModel.context.viewState.canCreateNitroTask)
         
-        setUpViewModel(nitroTasksEnabled: true,
+        setupViewModel(nitroTasksEnabled: true,
                        powerLevelsConfiguration: .init(canUserSendMessage: false))
         
         #expect(!viewModel.context.viewState.canCreateNitroTask)
@@ -1496,7 +1662,7 @@ extension ComposerToolbarViewModelTests {
     
     @Test
     func pastesNitroHTMLAsPlainTextWhenFormattingIsDisabled() {
-        setUpViewModel(formattingEnabled: false)
+        setupViewModel(formattingEnabled: false)
         viewModel.context.plainComposerText = .init(string: "Hello world")
         viewModel.context.selectedRange = NSRange(location: 6, length: 5)
         
@@ -1677,11 +1843,11 @@ extension ComposerToolbarViewModelTests {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let emojiItem = EmojiItem(label: "Meatspin",
-                                  unicode: ":meatspin:",
-                                  keywords: [],
-                                  shortcodes: ["meatspin"],
-                                  customEmoji: customEmoji)
+        let emojiItem = NitroComposerEmoji(label: "Meatspin",
+                                           unicode: ":meatspin:",
+                                           keywords: [],
+                                           shortcodes: ["meatspin"],
+                                           customEmoji: customEmoji)
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
         let emojiProvider = ComposerTestEmojiProvider(categories: [.init(id: "custom", emojis: [emojiItem])],
                                                       cacheLoaded: false) {
@@ -1690,7 +1856,7 @@ extension ComposerToolbarViewModelTests {
             }
             return [.init(id: "custom", emojis: [emojiItem])]
         }
-        setUpViewModel(emojiProvider: emojiProvider)
+        setupViewModel(emojiProvider: emojiProvider)
         wysiwygViewModel.setMarkdownContent("Hello :meatspin:")
         let deferred = deferFulfillment(viewModel.actions) { action in
             guard case let .sendMessage(plain, html, _, _) = action else { return false }
@@ -1720,10 +1886,10 @@ private extension NSAttributedString {
     }
 }
 
-private final class ComposerTestEmojiProvider: EmojiProviderProtocol {
-    private let emojiCategories: [EmojiCategory]
+private final class ComposerTestEmojiProvider: EmojiProviderProtocol, NitroComposerEmojiSource {
+    private let emojiCategories: [ComposerTestEmojiCategory]
     private let cacheLoaded: Bool
-    private let categoriesClosure: (() async -> [EmojiCategory])?
+    private let categoriesClosure: (() async -> [ComposerTestEmojiCategory])?
     private let usageRecordedSubject = PassthroughSubject<Void, Never>()
     private(set) var categoryRequests = 0
     private(set) var recordedUsages = [(emoji: String, shortcode: String?)]()
@@ -1732,15 +1898,15 @@ private final class ComposerTestEmojiProvider: EmojiProviderProtocol {
         usageRecordedSubject.eraseToAnyPublisher()
     }
     
-    init(categories: [EmojiCategory],
+    init(categories: [ComposerTestEmojiCategory],
          cacheLoaded: Bool = true,
-         categoriesClosure: (() async -> [EmojiCategory])? = nil) {
+         categoriesClosure: (() async -> [ComposerTestEmojiCategory])? = nil) {
         emojiCategories = categories
         self.cacheLoaded = cacheLoaded
         self.categoriesClosure = categoriesClosure
     }
     
-    func categories(searchString: String?) async -> [EmojiCategory] {
+    func loadedCategories() async -> [ComposerTestEmojiCategory] {
         categoryRequests += 1
         if let categoriesClosure {
             return await categoriesClosure()
@@ -1748,7 +1914,11 @@ private final class ComposerTestEmojiProvider: EmojiProviderProtocol {
         return emojiCategories
     }
     
-    func cachedCustomEmojis() -> [CustomEmoji] {
+    var customEmojiLoadFailed: Bool {
+        false
+    }
+    
+    var availableCustomEmojis: [CustomEmoji] {
         guard cacheLoaded else { return [] }
         return emojiCategories.flatMap(\.emojis).compactMap(\.customEmoji)
     }
@@ -1757,10 +1927,27 @@ private final class ComposerTestEmojiProvider: EmojiProviderProtocol {
         []
     }
     
-    func markEmojiAsFrequentlyUsed(_ emoji: String) { }
-    
-    func markEmojiAsRecentlyUsed(_ emoji: String, shortcode: String?) async {
-        recordedUsages.append((emoji, shortcode))
+    func markEmojiAsFrequentlyUsed(_ emoji: String) {
+        recordedUsages.append((emoji, nil))
         usageRecordedSubject.send()
     }
+}
+
+private extension ComposerTestEmojiProvider {
+    func categories(searchString: String?) async -> [EmojiCategory] {
+        await loadedCategories().map { category in
+            .init(id: category.id, emojis: category.emojis.filter { $0.customEmoji == nil }.map {
+                .init(label: $0.label, unicode: $0.unicode, keywords: $0.keywords, shortcodes: $0.shortcodes)
+            })
+        }
+    }
+    
+    func customEmojis() async -> [CustomEmoji] {
+        await loadedCategories().flatMap(\.emojis).compactMap(\.customEmoji)
+    }
+}
+
+private struct ComposerTestEmojiCategory {
+    let id: String
+    let emojis: [NitroComposerEmoji]
 }

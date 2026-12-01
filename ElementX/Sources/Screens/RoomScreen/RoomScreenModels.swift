@@ -14,17 +14,15 @@ enum RoomScreenViewModelAction: Equatable {
     case displayThreadList
     case displayNitroTasks(roomID: String, roomName: String)
     case displayNitroReminders(roomID: String, roomName: String)
-    case displayNitroCatchUp(roomID: String, roomName: String)
     case displayNitroRoomWidgets([NitroRoomWidget])
     case displayPrimaryNitroRoomWidget([NitroRoomWidget])
     case displayThread(threadRootEventID: String, focussedEventID: String)
     case displayPinnedEventsTimeline
     case displayRoomDetails
-    case displayCall(isVoiceCall: Bool)
     case removeComposerFocus
     case displayKnockRequests
     case displayRoom(roomID: String, via: [String])
-    case displayMessageForwarding(MessageForwardingItem)
+    case displayMessageForwarding(MessageForwardingPayload)
     case stopLiveLocationSharing
     case displayLiveLocation
 }
@@ -42,7 +40,6 @@ enum RoomScreenViewAction {
     case displayThreadList
     case displayNitroTasks
     case displayNitroReminders
-    case displayNitroCatchUp
     case displayNitroRoomWidgets
     case displayPrimaryNitroRoomWidget
     case tappedOpenLiveLocation
@@ -53,20 +50,22 @@ struct RoomScreenViewState: BindableState {
     var roomTitle = ""
     var roomAvatar: RoomAvatar
     var dmRecipientDetails = RoomHeaderView.DMRecipientDetails()
-
+    
     var lastScrollDirection: ScrollDirection?
     // This is used to control the banner
     var pinnedEventsBannerState: PinnedEventsBannerState = .loading(numbersOfEvents: 0)
     var shouldShowPinnedEventsBanner: Bool {
         !pinnedEventsBannerState.isEmpty && lastScrollDirection != .top
     }
-
+    
     var isSharingLiveLocation = false
     
     var canSendMessage = true
     
     /// Whether or not starting a call is supported.
     var isCallingEnabled = true
+    /// Whether or not calls are using the experimental native implementation.
+    var isNativeCallingEnabled = false
     /// Whether or not the user is allowed to join calls in this room.
     var canJoinCall = false
     /// Whether or not this room currently has a call in progress.
@@ -98,19 +97,19 @@ struct RoomScreenViewState: BindableState {
     var shouldShowNitroTasksButton: Bool {
         nitroTasksEnabled && !hasSuccessor
     }
-
+    
     var shouldShowNitroRemindersButton: Bool {
         nitroRemindersEnabled && !hasSuccessor
     }
-
+    
     var shouldShowNitroRoomToolsMenu: Bool {
         shouldShowNitroTasksButton || shouldShowNitroRemindersButton || !nitroRoomWidgets.isEmpty
     }
-
+    
     var shouldShowRoomToolsMenu: Bool {
         shouldShowNitroRoomToolsMenu || roomThreadListEnabled
     }
-
+    
     var displayedKnockRequests: [KnockRequestInfo] {
         unseenKnockRequests.filter { !handledEventIDs.contains($0.eventID) }
     }

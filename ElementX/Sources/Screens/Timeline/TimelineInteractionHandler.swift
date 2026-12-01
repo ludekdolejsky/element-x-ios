@@ -13,6 +13,7 @@ enum TimelineInteractionHandlerAction {
     case composer(action: TimelineComposerAction)
     
     case displayEmojiPicker(selectedEmojis: Set<String>, continuation: EmojiPickerScreenContinuation)
+    case willAddReaction(key: String, itemID: TimelineItemIdentifier)
     case displayReportContent(itemID: TimelineItemIdentifier, senderID: String)
     case displayMessageForwarding(itemID: TimelineItemIdentifier)
     case displayMediaUploadPreviewScreen(mediaURLs: [URL])
@@ -45,7 +46,7 @@ class TimelineInteractionHandler {
     private let voiceMessageRecorder: VoiceMessageRecorderProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let appMediator: AppMediatorProtocol
-    private let appSettings: AppSettings
+    private let userSettings: UserSettings
     private let analyticsService: AnalyticsServiceProtocol
     private let emojiProvider: EmojiProviderProtocol
     private let linkMetadataProvider: LinkMetadataProviderProtocol
@@ -57,8 +58,8 @@ class TimelineInteractionHandler {
     private lazy var nitroActionHandler: NitroTimelineActionHandler? = {
         guard NitroConfiguration.isEnabled,
               let clientProxy = nitroClientProxy ?? userSession.clientProxy as? NitroClientProxyProtocol,
-              let transcriptionService = nitroTranscriptionService ?? appSettings.nitroTranscriptionBaseURL.map({ NitroTranscriptionService(baseURL: $0) }),
-              let reminderService = nitroReminderService ?? appSettings.nitroReminderBaseURL.map({ NitroReminderService(baseURL: $0) }) else {
+              let transcriptionService = nitroTranscriptionService ?? userSettings.app.nitroTranscriptionBaseURL.map({ NitroTranscriptionService(baseURL: $0) }),
+              let reminderService = nitroReminderService ?? userSettings.app.nitroReminderBaseURL.map({ NitroReminderService(baseURL: $0) }) else {
             return nil
         }
         return NitroTimelineActionHandler(roomProxy: roomProxy,
@@ -67,7 +68,7 @@ class TimelineInteractionHandler {
                                           clientProxy: clientProxy,
                                           voiceMessageRecorder: voiceMessageRecorder,
                                           userIndicatorController: userIndicatorController,
-                                          appSettings: appSettings,
+                                          appSettings: userSettings.app,
                                           transcriptionService: transcriptionService,
                                           reminderService: reminderService,
                                           sendAction: { [weak self] action in
@@ -109,7 +110,6 @@ class TimelineInteractionHandler {
          voiceMessageRecorder: VoiceMessageRecorderProtocol,
          userIndicatorController: UserIndicatorControllerProtocol,
          appMediator: AppMediatorProtocol,
-         appSettings: AppSettings,
          analyticsService: AnalyticsServiceProtocol,
          emojiProvider: EmojiProviderProtocol,
          linkMetadataProvider: LinkMetadataProviderProtocol,
@@ -124,7 +124,7 @@ class TimelineInteractionHandler {
         self.voiceMessageRecorder = voiceMessageRecorder
         self.userIndicatorController = userIndicatorController
         self.appMediator = appMediator
-        self.appSettings = appSettings
+        userSettings = userSession.userSettings
         self.analyticsService = analyticsService
         self.emojiProvider = emojiProvider
         self.linkMetadataProvider = linkMetadataProvider
@@ -238,7 +238,7 @@ class TimelineInteractionHandler {
         case .react:
             displayEmojiPicker(for: itemID)
         case .toggleReaction(let key):
-            Task { await toggleReaction(key, shortcode: nil, itemID: itemID) }
+            Task { await toggleReaction(key, on: itemID) }
         case .endPoll(let pollStartID):
             endPoll(pollStartID: pollStartID)
         case .pin:
@@ -255,8 +255,8 @@ class TimelineInteractionHandler {
             analyticsService.trackInteraction(name: .PinnedMessageListViewTimeline)
             guard let eventID = itemID.eventID else { return }
             actionsSubject.send(.viewInRoomTimeline(eventID: eventID))
-        case .downloadMedia, .selectMessages:
-            break // Handled by the media preview screen and the TimelineViewModel respectively.
+        case .downloadMedia:
+            break // Handled by the media preview screen.
         case .addTask:
             nitroActionHandler?.presentTaskCreate(for: eventTimelineItem)
         case .remindMe:
@@ -460,7 +460,7 @@ class TimelineInteractionHandler {
         actionsSubject.send(.composer(action: .setMode(mode: .default)))
     }
     
-    func sendCurrentVoiceMessage() async {
+    func sendCurrentVoiceMessage(inReplyToEventID: String?) async {
         guard let audioPlayerState = voiceMessageRecorder.previewAudioPlayerState, let recordingURL = voiceMessageRecorder.recordingURL else {
             actionsSubject.send(.displayErrorToast(L10n.errorFailedUploadingVoiceMessage))
             return
@@ -468,14 +468,16 @@ class TimelineInteractionHandler {
         
         analyticsService.trackComposer(inThread: false,
                                        isEditing: false,
-                                       isReply: false,
+                                       isReply: inReplyToEventID != nil,
                                        messageType: .VoiceMessage,
                                        startsThread: nil)
         
         actionsSubject.send(.composer(action: .setMode(mode: .previewVoiceMessage(state: audioPlayerState, waveform: .url(recordingURL), isUploading: true))))
         await voiceMessageRecorder.stopPlayback()
         
-        switch await voiceMessageRecorder.sendVoiceMessage(timelineController: timelineController, audioConverter: AudioConverter()) {
+        switch await voiceMessageRecorder.sendVoiceMessage(timelineController: timelineController,
+                                                           audioConverter: AudioConverter(),
+                                                           inReplyToEventID: inReplyToEventID) {
         case .success:
             await deleteCurrentVoiceMessage()
         case .failure(let error):
@@ -526,19 +528,17 @@ class TimelineInteractionHandler {
                 resumeVoiceMessagePlaybackAfterScrubbing = true
                 pausePlayingRecordedVoiceMessage()
             }
-        } else {
-            if resumeVoiceMessagePlaybackAfterScrubbing {
-                resumeVoiceMessagePlaybackAfterScrubbing = false
-                await startPlayingRecordedVoiceMessage()
-            }
+        } else if resumeVoiceMessagePlaybackAfterScrubbing {
+            resumeVoiceMessagePlaybackAfterScrubbing = false
+            await startPlayingRecordedVoiceMessage()
         }
     }
     
     // MARK: Audio Playback
     
     func changePlaybackSpeed(for itemID: TimelineItemIdentifier) {
-        let nextSpeed = appSettings.voiceMessagePlaybackSpeed.next
-        appSettings.voiceMessagePlaybackSpeed = nextSpeed
+        let nextSpeed = userSettings.app.voiceMessagePlaybackSpeed.next
+        userSettings.app.voiceMessagePlaybackSpeed = nextSpeed
         audioPlayerState(for: itemID)?.setPlaybackSpeed(nextSpeed)
     }
     
@@ -670,8 +670,8 @@ class TimelineInteractionHandler {
                                            title: L10n.commonVoiceMessage,
                                            duration: voiceMessageRoomTimelineItem.content.duration,
                                            waveform: voiceMessageRoomTimelineItem.content.waveform,
-                                           playbackSpeed: appSettings.voiceMessagePlaybackSpeed,
-                                           playbackSpeedPublisher: appSettings.voiceMessagePlaybackSpeedPublisher)
+                                           playbackSpeed: userSettings.app.voiceMessagePlaybackSpeed,
+                                           playbackSpeedPublisher: userSettings.app.voiceMessagePlaybackSpeedPublisher)
         mediaPlayerProvider.register(audioPlayerState: playerState)
         return playerState
     }
@@ -681,38 +681,33 @@ class TimelineInteractionHandler {
     func displayEmojiPicker(for itemID: TimelineItemIdentifier) {
         guard let timelineItem = timelineController.timelineItems.firstUsingStableID(itemID),
               timelineItem.isReactable,
-              let eventTimelineItem = timelineItem as? EventBasedTimelineItemProtocol else {
+              let eventTimelineItem = timelineItem as? EventBasedTimelineItemProtocol,
+              case .event = itemID else {
             return
         }
         let selectedEmojis = Set(eventTimelineItem.properties.reactions.compactMap { $0.isHighlighted ? $0.key : nil })
         
-        let (stream, continuation) = AsyncStream<EmojiPickerEmojiViewData>.makeStream()
+        let (stream, continuation) = AsyncStream<EmojiPickerItem>.makeStream()
         actionsSubject.send(.displayEmojiPicker(selectedEmojis: selectedEmojis, continuation: continuation))
         
         emojiPickerCancellable = Task { [weak self] in
-            for await emoji in stream {
-                await self?.toggleReaction(emoji.reactionKey,
-                                           shortcode: emoji.customEmoji?.shortcode,
-                                           itemID: itemID)
+            for await item in stream {
+                await self?.toggleReaction(item.key, on: itemID)
             }
         }
         .asCancellable()
     }
     
-    func toggleReaction(_ emoji: String,
-                        shortcode: String?,
-                        itemID: TimelineItemIdentifier) async {
+    func toggleReaction(_ key: String, on itemID: TimelineItemIdentifier) async {
         guard case let .event(_, eventOrTransactionID) = itemID else { fatalError() }
-        let isRemovingReaction = (timelineController.timelineItems.firstUsingStableID(itemID) as? EventBasedTimelineItemProtocol)?
-            .properties.reactions.contains { $0.key == emoji && $0.isHighlighted } ?? false
-        guard case .success = await timelineController.toggleReaction(emoji, to: eventOrTransactionID),
-              !isRemovingReaction else {
-            return
+        
+        // Checked before toggling, the local echo would otherwise make an added reaction look like a removed one.
+        let item = timelineController.timelineItems.firstUsingStableID(itemID) as? EventBasedTimelineItemProtocol
+        if item?.properties.reactions.contains(where: { $0.key == key && $0.isHighlighted }) != true {
+            actionsSubject.send(.willAddReaction(key: key, itemID: itemID))
         }
         
-        let resolvedShortcode = shortcode
-            ?? emojiProvider.cachedCustomEmojis().first { $0.imageURL.absoluteString == emoji }?.shortcode
-        await emojiProvider.markEmojiAsRecentlyUsed(emoji, shortcode: resolvedShortcode)
+        await timelineController.toggleReaction(key, to: eventOrTransactionID)
     }
     
     func processItemTap(_ itemID: TimelineItemIdentifier) async -> TimelineControllerAction {
@@ -809,7 +804,6 @@ class TimelineInteractionHandler {
                                                       mediaPlayerProvider: mediaPlayerProvider,
                                                       userIndicatorController: userIndicatorController,
                                                       appMediator: appMediator,
-                                                      appSettings: appSettings,
                                                       analyticsService: analyticsService,
                                                       emojiProvider: emojiProvider,
                                                       linkMetadataProvider: linkMetadataProvider,

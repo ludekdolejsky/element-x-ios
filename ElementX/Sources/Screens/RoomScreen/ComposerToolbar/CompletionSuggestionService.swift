@@ -36,7 +36,7 @@ final class CompletionSuggestionService: CompletionSuggestionServiceProtocol {
     private(set) var suggestionsPublisher: AnyPublisher<[SuggestionItem], Never> = Empty().eraseToAnyPublisher()
     
     private let suggestionTriggerSubject = CurrentValueSubject<SuggestionTrigger?, Never>(nil)
-    private let emojiItemsSubject = CurrentValueSubject<[EmojiItem], Never>([])
+    private let emojiItemsSubject = CurrentValueSubject<[NitroComposerEmoji], Never>([])
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -156,14 +156,11 @@ final class CompletionSuggestionService: CompletionSuggestionServiceProtocol {
     }
     
     private func emojiSuggestions(suggestionTrigger: SuggestionTrigger,
-                                  emojiItems: [EmojiItem]) -> [SuggestionItem] {
+                                  emojiItems: [NitroComposerEmoji]) -> [SuggestionItem] {
         let matchingItems = emojiItems.filter { Self.shouldIncludeEmoji($0, searchText: suggestionTrigger.text) }
-        let usageRanks = (emojiProvider as? NitroEmojiUsageRankingProvider)?.recentEmojiUsageRanks ?? [:]
         let orderedItems = matchingItems.sorted {
-            Self.shouldOrderEmoji($0,
-                                  before: $1,
-                                  searchText: suggestionTrigger.text,
-                                  usageRanks: usageRanks)
+            Self.emojiSortKey($0, searchText: suggestionTrigger.text)
+                < Self.emojiSortKey($1, searchText: suggestionTrigger.text)
         }
         return orderedItems
             .prefix(50)
@@ -180,13 +177,14 @@ final class CompletionSuggestionService: CompletionSuggestionServiceProtocol {
         
         Task { @MainActor [weak self] in
             let categories = await emojiProvider.categories(searchString: nil)
+            let customEmojis = await emojiProvider.customEmojis()
             guard let self else { return }
             isLoadingEmojiItems = false
             lastEmojiItemsLoadDate = now()
             lastEmojiItemsLoadFailed = emojiProvider.shouldRetryLoadingCategories()
             var seen = Set<String>()
-            let items = categories
-                .flatMap(\.emojis)
+            let items = (customEmojis.map(NitroComposerEmoji.init(customEmoji:))
+                + categories.flatMap(\.emojis).map(NitroComposerEmoji.init))
                 .filter { emoji in
                     let key = emoji.customEmoji.map { "custom:\($0.shortcode)" } ?? "system:\(emoji.unicode)"
                     return seen.insert(key).inserted
@@ -257,44 +255,26 @@ final class CompletionSuggestionService: CompletionSuggestionServiceProtocol {
         return roomName.localizedStandardContains(searchText) || roomAlias.localizedStandardContains(searchText)
     }
     
-    private static func shouldIncludeEmoji(_ emoji: EmojiItem, searchText: String) -> Bool {
+    private static func shouldIncludeEmoji(_ emoji: NitroComposerEmoji, searchText: String) -> Bool {
         guard !searchText.isEmpty else { return true }
         
-        return ([emoji.label] + emoji.shortcodes + emoji.keywords)
+        let searchable = emoji.customEmoji == nil ? [emoji.label] + emoji.shortcodes + emoji.keywords : emoji.shortcodes
+        return searchable
             .contains { $0.localizedStandardContains(searchText) }
     }
     
-    private static func emojiSortKey(_ emoji: EmojiItem, searchText: String) -> String {
+    private static func emojiSortKey(_ emoji: NitroComposerEmoji, searchText: String) -> String {
         let shortcode = emoji.shortcodes.first ?? emoji.label
         let rank: Int
-        if shortcode.caseInsensitiveCompare(searchText) == .orderedSame {
+        if emoji.shortcodes.contains(where: { $0.caseInsensitiveCompare(searchText) == .orderedSame }) {
             rank = 0
-        } else if shortcode.lowercased().hasPrefix(searchText.lowercased()) {
+        } else if emoji.shortcodes.contains(where: { $0.lowercased().hasPrefix(searchText.lowercased()) }) {
             rank = 1
         } else {
             rank = 2
         }
         let customRank = emoji.customEmoji == nil ? 1 : 0
         return "\(rank)-\(customRank)-\(shortcode.lowercased())"
-    }
-    
-    private static func shouldOrderEmoji(_ lhs: EmojiItem,
-                                         before rhs: EmojiItem,
-                                         searchText: String,
-                                         usageRanks: [String: Int]) -> Bool {
-        let lhsExactMatch = lhs.shortcodes.contains { $0.caseInsensitiveCompare(searchText) == .orderedSame }
-        let rhsExactMatch = rhs.shortcodes.contains { $0.caseInsensitiveCompare(searchText) == .orderedSame }
-        if lhsExactMatch != rhsExactMatch {
-            return lhsExactMatch
-        }
-        
-        let lhsUsageRank = usageRanks[lhs.reactionKey] ?? Int.max
-        let rhsUsageRank = usageRanks[rhs.reactionKey] ?? Int.max
-        if lhsUsageRank != rhsUsageRank {
-            return lhsUsageRank < rhsUsageRank
-        }
-        
-        return emojiSortKey(lhs, searchText: searchText) < emojiSortKey(rhs, searchText: searchText)
     }
     
     private func detectColonTriggerInText(_ text: String, selectedRange: NSRange) -> SuggestionTrigger? {

@@ -27,7 +27,7 @@ struct SuggestionItem: Identifiable, Equatable {
         case user(User)
         case allUsers(RoomAvatar)
         case room(Room)
-        case emoji(EmojiItem)
+        case emoji(NitroComposerEmoji)
     }
     
     struct User: Equatable {

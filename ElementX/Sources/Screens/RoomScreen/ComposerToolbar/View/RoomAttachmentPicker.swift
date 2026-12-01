@@ -21,10 +21,10 @@ struct RoomAttachmentPicker: View {
     @ObservedObject var context: ComposerToolbarViewModel.Context
     let onCreateNitroTask: (() -> Void)?
     let nitroGIFPickerConfiguration: NitroGIFPickerPresentationConfiguration?
-
+    
     @State private var isNitroGIFPickerPresented = false
     @State private var pendingNitroGIFURL: URL?
-
+    
     init(context: ComposerToolbarViewModel.Context,
          onCreateNitroTask: (() -> Void)? = nil,
          nitroGIFPickerConfiguration: NitroGIFPickerPresentationConfiguration? = nil) {
@@ -71,7 +71,7 @@ struct RoomAttachmentPicker: View {
                 Label(L10n.screenRoomAttachmentTextFormatting, icon: \.textFormatting)
             }
             .accessibilityIdentifier(A11yIdentifiers.roomScreen.attachmentPickerTextFormatting)
-
+            
             if context.viewState.canCreateNitroTask, let onCreateNitroTask {
                 Button {
                     onCreateNitroTask()
@@ -79,7 +79,7 @@ struct RoomAttachmentPicker: View {
                     Label(UntranslatedL10n.actionCreateNitroTaskIos, icon: \.checkCircle)
                 }
             }
-
+            
             Button {
                 context.send(viewAction: .attach(.poll))
             } label: {
@@ -103,7 +103,7 @@ struct RoomAttachmentPicker: View {
                 }
                 .accessibilityIdentifier(A11yIdentifiers.roomScreen.attachmentPickerNitroGIF)
             }
-
+            
             if context.viewState.isLocationSharingEnabled {
                 Button {
                     context.send(viewAction: .attach(.location))
@@ -135,7 +135,7 @@ struct RoomAttachmentPicker: View {
             .accessibilityIdentifier(A11yIdentifiers.roomScreen.attachmentPickerCamera)
         }
     }
-
+    
     private func completeNitroGIFSelection() {
         guard let pendingNitroGIFURL else { return }
         self.pendingNitroGIFURL = nil
@@ -147,14 +147,14 @@ struct RoomAttachmentPicker_Previews: PreviewProvider, TestablePreview {
     static let viewModel = makeViewModel()
     
     static func makeViewModel() -> ComposerToolbarViewModel {
-        let appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
         
         return ComposerToolbarViewModel(roomProxy: JoinedRoomProxyMock(.init()),
                                         wysiwygViewModel: WysiwygComposerViewModel(),
                                         completionSuggestionService: CompletionSuggestionServiceMock(configuration: .init()),
                                         mediaProvider: MediaProviderMock(.init()),
                                         mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
-                                        appSettings: appSettings,
+                                        userSettings: userSettings,
                                         analyticsService: AnalyticsServiceMock(.init()),
                                         composerDraftService: ComposerDraftServiceMock(.init()))
     }

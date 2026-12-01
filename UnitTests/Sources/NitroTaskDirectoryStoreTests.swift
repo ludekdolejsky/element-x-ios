@@ -10,8 +10,24 @@ import Foundation
 import Testing
 
 struct NitroTaskDirectoryStoreTests {
-    @Test
-    func verificationMarkerSurvivesRestart() async throws {
+    @Test("The binary session key reads directory markers encrypted with its old base64 representation")
+    func binarySessionKey() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let passphrase = Data([0, 255, 1, 128, 42])
+        let key = NitroTaskDirectoryKey(roomID: "!room:example.org", taskEventID: "$task:example.org")
+        let writer = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: passphrase.base64EncodedString())
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path()).isEmpty)
+        
+        await writer.markVerificationRequired([key])
+        let reader = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: passphrase)
+        let snapshot = await reader.verificationSnapshot(for: [key])
+        
+        #expect(snapshot.requiredKeys == [key])
+    }
+    
+    @Test("Verification markers survive a restart")
+    func restart() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = NitroTaskDirectoryKey(roomID: "!room:example.org", taskEventID: "$task:example.org")
@@ -24,8 +40,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(snapshot.requiredKeys == [key])
     }
     
-    @Test
-    func staleAcknowledgementDoesNotDeleteNewerPendingUpdate() async throws {
+    @Test("Stale acknowledgements preserve newer pending updates")
+    func staleAcknowledgement() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -47,8 +63,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(remaining.first?.update.statePointer == .event(id: "$second:example.org", originTimestamp: 2))
     }
     
-    @Test
-    func authoritativeScanSupersedesObservedAndInvalidationUpdates() async throws {
+    @Test("An authoritative scan supersedes observed and invalidation updates")
+    func authoritativeScan() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -76,8 +92,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(pending.first?.update == authoritative)
     }
     
-    @Test
-    func storesOnlyEncryptedOpaquePointers() async throws {
+    @Test("Only encrypted opaque pointers are persisted")
+    func encryptedPointers() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -96,8 +112,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(data.range(of: Data("$edit:example.org".utf8)) == nil)
     }
     
-    @Test
-    func cancelledWriteDoesNotMutatePersistentState() async throws {
+    @Test("Cancelled writes do not mutate persistent state")
+    func cancelledWrite() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -119,8 +135,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(pending.isEmpty)
     }
     
-    @Test
-    func observedWriteInvalidatesExistingResolutionToken() async throws {
+    @Test("Observed writes invalidate existing resolution tokens")
+    func observedWrite() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -136,8 +152,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await !(store.areMutationTokensCurrent(snapshot.mutationTokens)))
     }
     
-    @Test
-    func unrelatedWriteDoesNotInvalidateResolutionToken() async throws {
+    @Test("Unrelated writes preserve resolution tokens")
+    func unrelatedWrite() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -154,8 +170,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await store.areMutationTokensCurrent(snapshot.mutationTokens))
     }
     
-    @Test
-    func staleAuthoritativeBatchCannotReplaceNewerObservedUpdates() async throws {
+    @Test("A stale authoritative batch preserves newer observed updates")
+    func staleBatch() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -184,8 +200,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(pending.first?.update.invalidates == true)
     }
     
-    @Test
-    func currentAuthoritativeBatchIsAppliedTogether() async throws {
+    @Test("A current authoritative batch is applied together")
+    func currentBatch() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -212,8 +228,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(Set(pending.map(\.update.key)) == keys)
     }
     
-    @Test
-    func authoritativeBatchClearsOnlyItsVerificationMarkerAfterUnrelatedMutation() async throws {
+    @Test("An authoritative batch clears only its own verification marker")
+    func unrelatedBatchMutation() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -239,8 +255,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(verification.requiredKeys == [unrelatedKey])
     }
     
-    @Test
-    func authoritativeBatchRequiresMutationTokenForEveryTask() async throws {
+    @Test("Every task in an authoritative batch requires a mutation token")
+    func missingMutationToken() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -262,8 +278,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await store.pendingUpdates().isEmpty)
     }
     
-    @Test
-    func invalidatedRunCannotMutateStore() async throws {
+    @Test("An invalidated run cannot mutate the store")
+    func invalidatedRun() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -287,8 +303,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await store.pendingUpdates().isEmpty)
     }
     
-    @Test
-    func duplicatePendingObservedPointerIsANoOp() async throws {
+    @Test("A duplicate pending pointer is a no-op")
+    func duplicatePointer() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -307,8 +323,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await store.areMutationTokensCurrent(tokenBeforeDuplicate))
     }
     
-    @Test
-    func observedPointerMatchingVerifiedPointerIsANoOpAfterRestart() async throws {
+    @Test("A pointer matching the verified value is a no-op after restart")
+    func matchingPointerAfterRestart() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = NitroTaskDirectoryKey(roomID: "!room:example.org", taskEventID: "$task:example.org")
@@ -338,8 +354,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await reader.areMutationTokensCurrent(token))
     }
     
-    @Test
-    func historicalRootDoesNotInvalidateVerifiedEditAfterRestart() async throws {
+    @Test("Historical roots preserve verified edits after restart")
+    func historicalRoot() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = NitroTaskDirectoryKey(roomID: "!room:example.org", taskEventID: "$task:example.org")
@@ -369,8 +385,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await reader.areMutationTokensCurrent(token))
     }
     
-    @Test
-    func lowerTimestampObservedPointerInvalidatesVerifiedPointerAfterRestart() async throws {
+    @Test("An older observed content pointer invalidates verification after restart")
+    func olderContentPointer() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = NitroTaskDirectoryKey(roomID: "!room:example.org", taskEventID: "$task:example.org")
@@ -401,8 +417,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await reader.verificationSnapshot(for: [key]).requiredKeys == [key])
     }
     
-    @Test
-    func lowerTimestampObservedStateInvalidatesVerifiedPointerAfterRestart() async throws {
+    @Test("An older observed state pointer invalidates verification after restart")
+    func olderStatePointer() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = NitroTaskDirectoryKey(roomID: "!room:example.org", taskEventID: "$task:example.org")
@@ -434,8 +450,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await reader.verificationSnapshot(for: [key]).requiredKeys == [key])
     }
     
-    @Test
-    func failedPersistencePreventsAcknowledgement() async throws {
+    @Test("Failed persistence prevents acknowledgement")
+    func failedAcknowledgementPersistence() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -454,8 +470,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await store.pendingUpdates() == pending)
     }
     
-    @Test
-    func failedPersistencePreventsClearingVerificationMarker() async throws {
+    @Test("Failed persistence preserves verification markers")
+    func failedMarkerPersistence() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")
@@ -478,8 +494,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await store.verificationSnapshot(for: [key]).requiredKeys == [key])
     }
     
-    @Test
-    func failedPersistenceDoesNotAcceptAnAuthoritativeUpdate() async throws {
+    @Test("Failed persistence rejects authoritative updates")
+    func failedAuthoritativePersistence() async throws {
         let parentDirectory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: parentDirectory) }
         let storageDirectory = parentDirectory.appending(component: "missing")
@@ -505,8 +521,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await restoredStore.pendingUpdates().isEmpty)
     }
     
-    @Test
-    func failedPersistenceDoesNotExposeAnUnpersistedVerificationMarker() async throws {
+    @Test("Failed persistence does not expose an unpersisted marker")
+    func unpersistedMarker() async throws {
         let parentDirectory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: parentDirectory) }
         let storageDirectory = parentDirectory.appending(component: "missing")
@@ -522,8 +538,8 @@ struct NitroTaskDirectoryStoreTests {
         #expect(await restoredStore.verificationSnapshot(for: [key]).requiredKeys.isEmpty)
     }
     
-    @Test
-    func queueOverflowMarksEvictedTaskForVerification() async throws {
+    @Test("Queue overflow marks evicted tasks for verification")
+    func queueOverflow() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NitroTaskDirectoryStore(storageDirectory: directory, passphrase: "session-key")

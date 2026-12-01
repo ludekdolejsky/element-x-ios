@@ -14,7 +14,7 @@ import Testing
 struct CompletionSuggestionServiceTests {
     // MARK: User Suggestions
     
-    @Test
+    @Test("Users matching the current trigger are suggested")
     func userSuggestions() async throws {
         let alice: RoomMemberProxyMock = .mockAlice
         let members: [RoomMemberProxyMock] = [alice, .mockBob, .mockCharlie, .mockMe]
@@ -54,7 +54,7 @@ struct CompletionSuggestionServiceTests {
         try await deferred.fulfill()
     }
     
-    @Test
+    @Test("The room-wide mention is included when permitted")
     func userSuggestionsIncludingAllUsers() async throws {
         let alice: RoomMemberProxyMock = .mockAlice
         let members: [RoomMemberProxyMock] = [alice, .mockBob, .mockCharlie, .mockMe]
@@ -86,7 +86,7 @@ struct CompletionSuggestionServiceTests {
         try await deferred.fulfill()
     }
     
-    @Test
+    @Test("An empty trigger offers eligible users")
     func userSuggestionsWithEmptyText() async throws {
         let alice: RoomMemberProxyMock = .mockAlice
         let bob: RoomMemberProxyMock = .mockBob
@@ -123,7 +123,7 @@ struct CompletionSuggestionServiceTests {
         try await deferred.fulfill()
     }
     
-    @Test
+    @Test("User triggers work throughout a message")
     func userSuggestionInDifferentMessagePositions() async throws {
         let alice: RoomMemberProxyMock = .mockAlice
         let members: [RoomMemberProxyMock] = [alice, .mockBob, .mockCharlie, .mockMe]
@@ -151,7 +151,7 @@ struct CompletionSuggestionServiceTests {
         try await deferred.fulfill()
     }
     
-    @Test
+    @Test("The current user trigger is selected among multiple mentions")
     func userSuggestionWithMultipleMentionSymbol() async throws {
         let alice: RoomMemberProxyMock = .mockAlice
         let bob: RoomMemberProxyMock = .mockBob
@@ -180,8 +180,8 @@ struct CompletionSuggestionServiceTests {
         try await deffered.fulfill()
     }
     
-    @Test
-    func userSuggestionRefreshesMembers() async throws {
+    @Test("Starting a user trigger refreshes room members")
+    func userMentionRefresh() async throws {
         let members: [RoomMemberProxyMock] = [.mockAlice, .mockBob, .mockMe]
         let roomProxyMock = JoinedRoomProxyMock(.init(id: "roomID", name: "test", members: members))
         let roomSummaryProvider = RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))
@@ -214,7 +214,7 @@ struct CompletionSuggestionServiceTests {
     
     // MARK: Room Suggestions
     
-    @Test
+    @Test("Room suggestions match the current trigger")
     func roomSuggestions() async throws {
         let alice: RoomMemberProxyMock = .mockAlice
         // We keep the users in the tests since they should not appear in the suggestions when using the room trigger
@@ -288,7 +288,7 @@ struct CompletionSuggestionServiceTests {
         try await deferred.fulfill()
     }
     
-    @Test
+    @Test("Room triggers work throughout a message")
     func roomSuggestionInDifferentMessagePositions() async throws {
         let alice: RoomMemberProxyMock = .mockAlice
         // We keep the users in the tests since they should not appear in the suggestions when using the room trigger
@@ -338,7 +338,7 @@ struct CompletionSuggestionServiceTests {
         try await deferred.fulfill()
     }
     
-    @Test
+    @Test("The current room trigger is selected among multiple aliases")
     func roomSuggestionWithMultipleMentionSymbol() async throws {
         let alice: RoomMemberProxyMock = .mockAlice
         // We keep the users in the tests since they should not appear in the suggestions when using the room trigger
@@ -391,7 +391,7 @@ struct CompletionSuggestionServiceTests {
     
     // MARK: Common
     
-    @Test
+    @Test("The active trigger selects the suggestion type")
     func suggestionsWithMultipleDifferentTriggers() async throws {
         let alice: RoomMemberProxyMock = .mockAlice
         // We keep the users in the tests since they should not appear in the suggestions when using the room trigger
@@ -421,7 +421,7 @@ struct CompletionSuggestionServiceTests {
         try await deffered.fulfill()
     }
     
-    @Test
+    @Test("Room suggestions support non-alphanumeric names")
     func suggestionsContainingNonAlphanumericCharacters() async throws {
         let alice: RoomMemberProxyMock = .mockAlice
         // We keep the users in the tests since they should not appear in the suggestions when using the room trigger
@@ -451,20 +451,20 @@ struct CompletionSuggestionServiceTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    func emojiSuggestionsIncludeCustomAndSystemEmoji() async throws {
+    @Test("Colon completions include SDK custom emojis and native system emojis")
+    func emojiSuggestions() async throws {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let customItem = EmojiItem(label: "Meatspin",
-                                   unicode: ":meatspin:",
-                                   keywords: ["spin"],
-                                   shortcodes: ["meatspin"],
-                                   customEmoji: customEmoji)
-        let systemItem = EmojiItem(label: "Grinning face",
-                                   unicode: "😀",
-                                   keywords: ["smile"],
-                                   shortcodes: ["grinning"])
+        let customItem = NitroComposerEmoji(label: "Meatspin",
+                                            unicode: ":meatspin:",
+                                            keywords: [],
+                                            shortcodes: ["meatspin"],
+                                            customEmoji: customEmoji)
+        let systemItem = NitroComposerEmoji(label: "Grinning face",
+                                            unicode: "😀",
+                                            keywords: ["smile"],
+                                            shortcodes: ["grinning"])
         let emojiProvider = CompletionTestEmojiProvider(categories: [.init(id: "test", emojis: [customItem, systemItem])])
         let roomProxy = JoinedRoomProxyMock(.init(id: "roomID", name: "test"))
         let roomSummaryProvider = RoomSummaryProviderMock(.init(state: .loaded([])))
@@ -472,7 +472,6 @@ struct CompletionSuggestionServiceTests {
                                                   roomListPublisher: roomSummaryProvider.roomListPublisher.eraseToAnyPublisher(),
                                                   emojiProvider: emojiProvider)
         
-        await Task.yield()
         #expect(emojiProvider.categoryRequests == 0)
         
         var deferred = deferFulfillment(service.suggestionsPublisher) { suggestions in
@@ -505,24 +504,24 @@ struct CompletionSuggestionServiceTests {
         #expect(emojiProvider.categoryRequests == 1)
     }
     
-    @Test
-    func duplicateCustomEmojiSuggestionsUseFirstCategory() async throws {
+    @Test("Duplicate custom shortcodes preserve the first pack")
+    func duplicateCustomShortcode() async throws {
         let currentEmoji = try CustomEmoji(shortcode: "shared",
                                            body: "Current",
                                            imageURL: #require(URL(string: "mxc://example.org/current")))
         let globalEmoji = try CustomEmoji(shortcode: "shared",
                                           body: "Global",
                                           imageURL: #require(URL(string: "mxc://example.org/global")))
-        let currentItem = EmojiItem(label: "Current",
-                                    unicode: ":shared:",
-                                    keywords: [],
-                                    shortcodes: ["shared"],
-                                    customEmoji: currentEmoji)
-        let globalItem = EmojiItem(label: "Global",
-                                   unicode: ":shared:",
-                                   keywords: [],
-                                   shortcodes: ["shared"],
-                                   customEmoji: globalEmoji)
+        let currentItem = NitroComposerEmoji(label: "Current",
+                                             unicode: ":shared:",
+                                             keywords: [],
+                                             shortcodes: ["shared"],
+                                             customEmoji: currentEmoji)
+        let globalItem = NitroComposerEmoji(label: "Global",
+                                            unicode: ":shared:",
+                                            keywords: [],
+                                            shortcodes: ["shared"],
+                                            customEmoji: globalEmoji)
         let emojiProvider = CompletionTestEmojiProvider(categories: [
             .init(id: "current", emojis: [currentItem]),
             .init(id: "global", emojis: [globalItem])
@@ -543,55 +542,36 @@ struct CompletionSuggestionServiceTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    func emojiSuggestionsUseFrequencyButKeepExactMatchFirst() async throws {
-        let exactItem = EmojiItem(label: "Heart",
-                                  unicode: "❤️",
-                                  keywords: [],
-                                  shortcodes: ["heart"])
-        let frequentItem = EmojiItem(label: "Hearts",
-                                     unicode: "💕",
-                                     keywords: [],
-                                     shortcodes: ["hearts"])
-        let emojiProvider = CompletionTestEmojiProvider(categories: [.init(id: "symbols", emojis: [exactItem, frequentItem])],
-                                                        usageRanks: [frequentItem.reactionKey: 0])
+    @Test("Exact shortcode aliases sort ahead of prefix matches without synchronized usage history")
+    func exactEmojiAlias() async throws {
+        let exactItem = NitroComposerEmoji(label: "Heart", unicode: "❤️", keywords: [], shortcodes: ["a_heart", "heart"])
+        let prefixItem = NitroComposerEmoji(label: "Hearts", unicode: "💕", keywords: [], shortcodes: ["hearts"])
+        let emojiProvider = CompletionTestEmojiProvider(categories: [.init(id: "symbols", emojis: [prefixItem, exactItem])])
         let roomProxy = JoinedRoomProxyMock(.init(id: "roomID", name: "test"))
-        let roomSummaryProvider = RoomSummaryProviderMock(.init(state: .loaded([])))
+        let rooms = RoomSummaryProviderMock(.init(state: .loaded([])))
         let service = CompletionSuggestionService(roomProxy: roomProxy,
-                                                  roomListPublisher: roomSummaryProvider.roomListPublisher.eraseToAnyPublisher(),
+                                                  roomListPublisher: rooms.roomListPublisher.eraseToAnyPublisher(),
                                                   emojiProvider: emojiProvider)
-        
-        var deferred = deferFulfillment(service.suggestionsPublisher) { suggestions in
-            suggestions.map(\.suggestionType) == [.emoji(frequentItem), .emoji(exactItem)]
-        }
-        service.processTextMessage(":hea", selectedRange: .init(location: 4, length: 0))
-        try await deferred.fulfill()
-        
-        emojiProvider.recentEmojiUsageRanks = [exactItem.reactionKey: 0]
-        deferred = deferFulfillment(service.suggestionsPublisher) { suggestions in
-            suggestions.map(\.suggestionType) == [.emoji(exactItem), .emoji(frequentItem)]
-        }
-        service.processTextMessage(":hea", selectedRange: .init(location: 4, length: 0))
-        try await deferred.fulfill()
-        #expect(emojiProvider.categoryRequests == 1)
-        
-        deferred = deferFulfillment(service.suggestionsPublisher) { suggestions in
-            suggestions.map(\.suggestionType) == [.emoji(exactItem), .emoji(frequentItem)]
+        #expect(emojiProvider.categoryRequests == 0)
+        let deferred = deferFulfillment(service.suggestionsPublisher) { suggestions in
+            suggestions.map(\.suggestionType) == [.emoji(exactItem), .emoji(prefixItem)]
+                && suggestions.first?.rawSuggestionText == "heart"
         }
         service.processTextMessage(":heart", selectedRange: .init(location: 6, length: 0))
         try await deferred.fulfill()
+        #expect(emojiProvider.categoryRequests == 1)
     }
     
-    @Test
-    func emojiSuggestionsRefreshAfterCacheLifetime() async throws {
-        let firstItem = EmojiItem(label: "First",
-                                  unicode: "1️⃣",
-                                  keywords: [],
-                                  shortcodes: ["first"])
-        let secondItem = EmojiItem(label: "Second",
-                                   unicode: "2️⃣",
-                                   keywords: [],
-                                   shortcodes: ["second"])
+    @Test("Expired emoji completions are refreshed")
+    func emojiCacheExpiry() async throws {
+        let firstItem = NitroComposerEmoji(label: "First",
+                                           unicode: "1️⃣",
+                                           keywords: [],
+                                           shortcodes: ["first"])
+        let secondItem = NitroComposerEmoji(label: "Second",
+                                            unicode: "2️⃣",
+                                            keywords: [],
+                                            shortcodes: ["second"])
         let emojiProvider = CompletionTestEmojiProvider(categoryResponses: [
             [.init(id: "first", emojis: [firstItem])],
             [.init(id: "second", emojis: [secondItem])]
@@ -623,16 +603,16 @@ struct CompletionSuggestionServiceTests {
         #expect(emojiProvider.categoryRequests == 2)
     }
     
-    @Test
-    func emojiSuggestionsRetrySoonAfterFailedLoad() async throws {
-        let fallbackItem = EmojiItem(label: "Fallback",
-                                     unicode: "🔁",
-                                     keywords: [],
-                                     shortcodes: ["fallback"])
-        let recoveredItem = EmojiItem(label: "Recovered",
-                                      unicode: "✅",
-                                      keywords: [],
-                                      shortcodes: ["recovered"])
+    @Test("Failed emoji loads are retried after the shorter retry interval")
+    func emojiLoadRetry() async throws {
+        let fallbackItem = NitroComposerEmoji(label: "Fallback",
+                                              unicode: "🔁",
+                                              keywords: [],
+                                              shortcodes: ["fallback"])
+        let recoveredItem = NitroComposerEmoji(label: "Recovered",
+                                               unicode: "✅",
+                                               keywords: [],
+                                               shortcodes: ["recovered"])
         let emojiProvider = CompletionTestEmojiProvider(categoryResponses: [
             [.init(id: "fallback", emojis: [fallbackItem])],
             [.init(id: "recovered", emojis: [recoveredItem])]
@@ -665,34 +645,43 @@ struct CompletionSuggestionServiceTests {
     }
 }
 
-private final class CompletionTestEmojiProvider: EmojiProviderProtocol, NitroEmojiUsageRankingProvider {
-    private let categoryResponses: [[EmojiCategory]]
+private struct CompletionTestEmojiCategory {
+    let id: String
+    let emojis: [NitroComposerEmoji]
+}
+
+private final class CompletionTestEmojiProvider: EmojiProviderProtocol, NitroComposerEmojiSource {
+    private let categoryResponses: [[CompletionTestEmojiCategory]]
     private let loadFailures: [Bool]
-    var recentEmojiUsageRanks: [String: Int]
     private(set) var categoryRequests = 0
-    private var lastLoadFailed = false
+    private(set) var customEmojiLoadFailed = false
+    private(set) var availableCustomEmojis = [CustomEmoji]()
     
-    init(categories: [EmojiCategory], usageRanks: [String: Int] = [:]) {
+    init(categories: [CompletionTestEmojiCategory]) {
         categoryResponses = [categories]
         loadFailures = [false]
-        recentEmojiUsageRanks = usageRanks
     }
     
-    init(categoryResponses: [[EmojiCategory]], loadFailures: [Bool] = []) {
+    init(categoryResponses: [[CompletionTestEmojiCategory]], loadFailures: [Bool] = []) {
         self.categoryResponses = categoryResponses
         self.loadFailures = loadFailures
-        recentEmojiUsageRanks = [:]
     }
     
     func categories(searchString: String?) async -> [EmojiCategory] {
         let responseIndex = min(categoryRequests, categoryResponses.count - 1)
-        lastLoadFailed = loadFailures.indices.contains(responseIndex) ? loadFailures[responseIndex] : false
+        customEmojiLoadFailed = loadFailures.indices.contains(responseIndex) ? loadFailures[responseIndex] : false
         categoryRequests += 1
-        return categoryResponses[responseIndex]
+        let response = categoryResponses[responseIndex]
+        availableCustomEmojis = response.flatMap(\.emojis).compactMap(\.customEmoji)
+        return response.map { category in
+            EmojiCategory(id: category.id, emojis: category.emojis.filter { $0.customEmoji == nil }.map {
+                EmojiItem(label: $0.label, unicode: $0.unicode, keywords: $0.keywords, shortcodes: $0.shortcodes)
+            })
+        }
     }
     
-    func shouldRetryLoadingCategories() -> Bool {
-        lastLoadFailed
+    func customEmojis() async -> [CustomEmoji] {
+        availableCustomEmojis
     }
     
     func frequentlyUsedSystemEmojis() -> [String] {

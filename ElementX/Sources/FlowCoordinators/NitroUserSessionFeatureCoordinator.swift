@@ -42,7 +42,6 @@ final class NitroUserSessionFeatureCoordinator: CoordinatorProtocol {
     private var reminderPresentationTask: Task<Void, Never>?
     private var externalChangeSnapshot: TasksExternalChangeSnapshot?
     private var pendingTaskRoomIDs = Set<String>()
-    private var notifiedCatchUpOperationIDs = Set<String>()
     private var hasStarted = false
     
     let tabDetails: NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>.TabDetails
@@ -95,10 +94,7 @@ final class NitroUserSessionFeatureCoordinator: CoordinatorProtocol {
         hasStarted = true
         setupTasksObservers()
         setupRemindersObservers()
-        setupCatchUpObserver()
-        setupRestoreObserver()
         clientProxy.nitroTaskService.startDirectory()
-        clientProxy.nitroCatchUpService.restore()
     }
     
     func stop() {
@@ -115,7 +111,6 @@ final class NitroUserSessionFeatureCoordinator: CoordinatorProtocol {
         pendingTaskRoomIDs.removeAll()
         cancellables.removeAll()
         clientProxy.nitroTaskService.stopDirectory()
-        clientProxy.nitroCatchUpService.stop()
         navigationStackCoordinator.stop()
         remindersNavigationStackCoordinator?.stop()
     }
@@ -137,7 +132,7 @@ final class NitroUserSessionFeatureCoordinator: CoordinatorProtocol {
         tasksScreenCoordinator.show(room: .init(id: roomID, name: roomName))
         parameters.navigationTabCoordinator.selectedTab = .tasks
     }
-
+    
     func showReminders(roomID: String, roomName: String) {
         guard let remindersScreenCoordinator else { return }
         remindersNavigationStackCoordinator?.setSheetCoordinator(nil)
@@ -206,45 +201,6 @@ final class NitroUserSessionFeatureCoordinator: CoordinatorProtocol {
             .sink { [weak self] _ in
                 guard let self else { return }
                 checkForExternalTaskIndexChange()
-            }
-            .store(in: &cancellables)
-    }
-    
-    private func setupCatchUpObserver() {
-        clientProxy.nitroCatchUpService.operationsPublisher
-            .sink { [weak self] operations in
-                guard let self else { return }
-                for operation in operations where !notifiedCatchUpOperationIDs.contains(operation.id) {
-                    let title: String
-                    let icon: KeyPath<CompoundIcons, Image>?
-                    switch operation.state {
-                    case .completed:
-                        title = UntranslatedL10n.screenNitroCatchUpCompletedToastIos(operation.roomName)
-                        icon = \.check
-                    case .failed:
-                        title = UntranslatedL10n.screenNitroCatchUpFailedToastIos(operation.roomName)
-                        icon = \.warning
-                    case .cancelled:
-                        notifiedCatchUpOperationIDs.insert(operation.id)
-                        continue
-                    case .reading, .queued, .running:
-                        continue
-                    }
-                    notifiedCatchUpOperationIDs.insert(operation.id)
-                    parameters.userIndicatorController.submitIndicator(.init(id: "nitro-catch-up-\(operation.id)",
-                                                                             title: title,
-                                                                             icon: icon))
-                }
-            }
-            .store(in: &cancellables)
-    }
-    
-    private func setupRestoreObserver() {
-        parameters.userSession.clientProxy.homeserverReachabilityPublisher
-            .removeDuplicates()
-            .filter { $0 == .reachable }
-            .sink { [weak self] _ in
-                self?.clientProxy.nitroCatchUpService.restore()
             }
             .store(in: &cancellables)
     }

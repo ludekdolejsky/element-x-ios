@@ -6,6 +6,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import ElementCall
 import Foundation
 import MatrixRustSDK
 
@@ -14,8 +15,9 @@ class UserSessionStore: UserSessionStoreProtocol {
     private let clientFactory: ClientFactoryProtocol
     private let appSettings: AppSettings
     private let analyticsService: AnalyticsServiceProtocol
-    private let networkMonitor: NetworkMonitorProtocol
     private let appHooks: AppHooks
+    private let networkMonitor: NetworkMonitorProtocol
+    private let targetContext: Target.Context
     
     /// Whether or not there are sessions in the store.
     var hasSessions: Bool {
@@ -36,13 +38,15 @@ class UserSessionStore: UserSessionStoreProtocol {
          appSettings: AppSettings,
          analyticsService: AnalyticsServiceProtocol,
          appHooks: AppHooks,
-         networkMonitor: NetworkMonitorProtocol) {
+         networkMonitor: NetworkMonitorProtocol,
+         targetContext: Target.Context) {
         self.keychainController = keychainController
         self.clientFactory = clientFactory
         self.appSettings = appSettings
         self.analyticsService = analyticsService
         self.appHooks = appHooks
         self.networkMonitor = networkMonitor
+        self.targetContext = targetContext
     }
     
     /// Deletes all data stored in the shared container and keychain
@@ -52,32 +56,39 @@ class UserSessionStore: UserSessionStoreProtocol {
         keychainController.removeAllRestorationTokens()
     }
     
-    func restoreUserSession() async -> Result<UserSessionProtocol, UserSessionStoreError> {
-        let availableCredentials = keychainController.restorationTokens()
-        
-        guard let credentials = availableCredentials.first else {
-            return .failure(.missingCredentials)
+    func restoreUserSession(userID: String) async -> Result<UserSessionProtocol, UserSessionStoreError> {
+        guard let credentials = keychainController.restorationTokens().first(where: { $0.userID == userID }) else {
+            return .failure(.unknownAccount)
         }
         
-        switch await restorePreviousLogin(credentials) {
+        let userSettings = configuredUserSettings(for: credentials)
+        
+        switch await restorePreviousLogin(credentials, userSettings: userSettings) {
         case .success(let clientProxy):
-            return await .success(buildUserSessionWithClient(clientProxy))
+            return await .success(buildUserSessionWithClient(clientProxy, userSettings: userSettings))
         case .failure(let error):
             MXLog.error("Failed restoring login with error: \(error)")
             
             // On any restoration failure reset the token and restart
+            userSettings.account.reset()
             keychainController.removeRestorationTokenForUsername(credentials.userID)
-            credentials.restorationToken.sessionDirectories.delete()
+            do {
+                try credentials.restorationToken.sessionDirectories.delete()
+            } catch {
+                fatalError("Failed deleting session directories with error \(error)")
+            }
             
             return .failure(error)
         }
     }
     
-    func userSession(for client: ClientProtocol, sessionDirectories: SessionDirectories, passphrase: String) async -> Result<UserSessionProtocol, UserSessionStoreError> {
+    func userSession(for client: ClientProtocol, sessionDirectories: SessionDirectories, passphrase: Data) async -> Result<UserSessionProtocol, UserSessionStoreError> {
         do {
             let session = try client.session()
             let userID = try client.userId()
+            let userSettings = appHooks.userSessionHook.configure(appSettings.userSettings(for: userID), forHomeserver: client.homeserver())
             let clientProxy = try await setupProxyForClient(client,
+                                                            userSettings: userSettings,
                                                             sessionDirectories: sessionDirectories,
                                                             passphrase: passphrase)
             
@@ -89,50 +100,61 @@ class UserSessionStore: UserSessionStoreProtocol {
             
             MXLog.info("Set up session for user \(userID) at: \(sessionDirectories)")
             
-            return await .success(buildUserSessionWithClient(clientProxy))
+            return await .success(buildUserSessionWithClient(clientProxy, userSettings: userSettings))
         } catch {
             MXLog.error("Failed creating user session with error: \(error)")
             return .failure(.failedSettingUpSession)
         }
     }
     
-    func logout(userSession: UserSessionProtocol) {
-        let userID = userSession.clientProxy.userID
+    func logout(userID: String) {
         let credentials = keychainController.restorationTokens().first { $0.userID == userID }
         keychainController.removeRestorationTokenForUsername(userID)
         
         if let credentials {
-            credentials.restorationToken.sessionDirectories.delete()
+            configuredUserSettings(for: credentials).account.reset()
+            try? credentials.restorationToken.sessionDirectories.delete()
         }
     }
     
     // MARK: - Private
     
-    private func buildUserSessionWithClient(_ clientProxy: ClientProxyProtocol) async -> UserSessionProtocol {
+    /// The account's settings, with the hooks for its homeserver applied.
+    private func configuredUserSettings(for credentials: KeychainCredentials) -> UserSettings {
+        appHooks.userSessionHook.configure(appSettings.userSettings(for: credentials.userID),
+                                           forHomeserver: credentials.restorationToken.session.homeserverUrl)
+    }
+    
+    private func buildUserSessionWithClient(_ clientProxy: ClientProxyProtocol, userSettings: UserSettings) async -> UserSessionProtocol {
         let mediaProvider = MediaProvider(mediaLoader: clientProxy.mediaLoader,
                                           imageCache: .onlyInMemory,
                                           homeserverReachabilityPublisher: clientProxy.homeserverReachabilityPublisher)
         
         let voiceMessageMediaManager = VoiceMessageMediaManager(mediaProvider: mediaProvider)
         
-        let liveLocationManager = await MainActor.run {
-            LiveLocationManager(clientProxy: clientProxy,
-                                appSettings: appSettings)
-        }
+        let liveLocationService = LiveLocationService(clientProxy: clientProxy, userSettings: userSettings)
+        
+        let notificationService = NotificationService(clientProxy: clientProxy, userSettings: userSettings)
         
         return UserSession(clientProxy: clientProxy,
+                           userSettings: userSettings,
+                           userHooks: appHooks.userSessionHook.makeUserHooks(for: clientProxy),
                            mediaProvider: mediaProvider,
                            voiceMessageMediaManager: voiceMessageMediaManager,
-                           liveLocationManager: liveLocationManager)
+                           liveLocationService: liveLocationService,
+                           notificationService: notificationService,
+                           elementCallService: ElementCallService(clientProxy: clientProxy,
+                                                                  mediaProvider: mediaProvider,
+                                                                  userSettings: userSettings,
+                                                                  nativeCallPermissions: ElementCallSystemMediaPermissions(),
+                                                                  nativeCallAnalytics: analyticsService.callAnalytics))
     }
     
-    private func restorePreviousLogin(_ credentials: KeychainCredentials) async -> Result<ClientProxyProtocol, UserSessionStoreError> {
+    private func restorePreviousLogin(_ credentials: KeychainCredentials, userSettings: UserSettings) async -> Result<ClientProxyProtocol, UserSessionStoreError> {
         guard credentials.restorationToken.sessionDirectories.isNonTransientUserDataValid() else {
             MXLog.error("Failed restoring login, missing non-transient user data")
             return .failure(.failedRestoringLogin)
         }
-        
-        appHooks.remoteSettingsHook.loadCache(forHomeserver: credentials.restorationToken.session.homeserverUrl, applyingTo: appSettings)
         
         do {
             let client = try await clientFactory.makeAppClient(credentials: credentials,
@@ -142,9 +164,13 @@ class UserSessionStore: UserSessionStoreProtocol {
             
             MXLog.info("Set up session for user \(credentials.userID) at: \(credentials.restorationToken.sessionDirectories)")
             
-            Task(priority: .low) { await appHooks.remoteSettingsHook.updateCache(using: client) }
+            Task(priority: .low) {
+                await appHooks.userSessionHook.updateRestoredClient(client)
+                targetContext.update()
+            }
             
             return try await .success(setupProxyForClient(client,
+                                                          userSettings: userSettings,
                                                           sessionDirectories: credentials.restorationToken.sessionDirectories,
                                                           passphrase: credentials.restorationToken.passphrase))
         } catch UserSessionStoreError.failedSettingUpClientProxy(let error) {
@@ -159,8 +185,9 @@ class UserSessionStore: UserSessionStoreProtocol {
     }
     
     private func setupProxyForClient(_ client: ClientProtocol,
+                                     userSettings: UserSettings,
                                      sessionDirectories: SessionDirectories,
-                                     passphrase: String) async throws -> ClientProxyProtocol {
+                                     passphrase: Data) async throws -> ClientProxyProtocol {
         do {
             let nitroTaskSnapshotStore = NitroConfiguration.isEnabled
                 ? NitroTaskSnapshotStore(cacheDirectory: sessionDirectories.cacheDirectory, passphrase: passphrase)
@@ -170,7 +197,7 @@ class UserSessionStore: UserSessionStoreProtocol {
                 : nil
             return try await ClientProxy(client: client,
                                          networkMonitor: networkMonitor,
-                                         appSettings: appSettings,
+                                         userSettings: userSettings,
                                          analyticsService: analyticsService,
                                          nitroTaskSnapshotStore: nitroTaskSnapshotStore,
                                          nitroTaskDirectoryStore: nitroTaskDirectoryStore)

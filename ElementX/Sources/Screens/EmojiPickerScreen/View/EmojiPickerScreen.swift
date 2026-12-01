@@ -11,12 +11,12 @@ import SwiftUI
 
 struct EmojiPickerScreen: View {
     let context: EmojiPickerScreenViewModel.Context
-    let mediaProvider: MediaProviderProtocol
     
     @State var searchString = ""
     @State private var isSearching = false
     
     @ScaledMetric(relativeTo: .title) var minimumWidth: Double = 64
+    @ScaledMetric(relativeTo: .compound.headingXL) private var imageSize: Double = 32
     
     private let feedbackGenerator = UIImpactFeedbackGenerator(style: .heavy)
     
@@ -31,11 +31,23 @@ struct EmojiPickerScreen: View {
                                     feedbackGenerator.impactOccurred()
                                     context.send(viewAction: .emojiTapped(emoji: emoji))
                                 } label: {
-                                    EmojiPickerItemView(emoji: emoji,
-                                                        isSelected: context.viewState.selectedEmojis.contains(emoji.reactionKey),
-                                                        mediaProvider: mediaProvider)
+                                    Group {
+                                        switch emoji.item {
+                                        case .emoji(let value):
+                                            Text(value)
+                                                .font(.compound.headingXL)
+                                        case .customImage(let image):
+                                            LoadableImage(mediaSource: image.mediaSource,
+                                                          mediaProvider: context.mediaProvider,
+                                                          transformer: { $0.scaledToFit() },
+                                                          placeholder: { Color.clear })
+                                                .frame(width: imageSize, height: imageSize)
+                                        }
+                                    }
+                                    .padding(9.0)
+                                    .background(emojiBackgroundColor(for: emoji.item.key), in: .circle)
                                 }
-                                .accessibilityLabel(accessibilityLabel(for: emoji))
+                                .accessibilityLabel(accessibilityLabel(for: emoji.item))
                             }
                         } header: {
                             EmojiPickerScreenHeaderView(title: category.name)
@@ -62,11 +74,24 @@ struct EmojiPickerScreen: View {
         }
     }
     
-    private func accessibilityLabel(for emoji: EmojiPickerEmojiViewData) -> String {
-        if context.viewState.selectedEmojis.contains(emoji.reactionKey) {
-            return L10n.a11yRemoveReaction(emoji.label)
+    private func accessibilityLabel(for item: EmojiPickerItem) -> String {
+        let name = switch item {
+        case .emoji(let emoji): emoji
+        case .customImage(let image): image.body
+        }
+        
+        if context.viewState.selectedEmojis.contains(item.key) {
+            return L10n.a11yRemoveReaction(name)
         } else {
-            return L10n.a11yAddReaction(emoji.label)
+            return L10n.a11yAddReaction(name)
+        }
+    }
+    
+    private func emojiBackgroundColor(for emoji: String) -> Color {
+        if context.viewState.selectedEmojis.contains(emoji) {
+            return .compound.bgActionPrimaryRest
+        } else {
+            return .clear
         }
     }
     
@@ -94,60 +119,42 @@ struct EmojiPickerScreen: View {
 @available(iOS 26.0, *)
 struct EmojiPickerScreen_Previews: PreviewProvider, TestablePreview {
     static let viewModel = EmojiPickerScreenViewModel(selectedEmojis: ["😀", "😄"],
-                                                      emojiProvider: EmojiProvider(appSettings: .volatile()),
-                                                      continuation: AsyncStream<EmojiPickerEmojiViewData>.makeStream().continuation)
+                                                      emojiProvider: EmojiProvider(userSettings: .mock()),
+                                                      continuation: AsyncStream<EmojiPickerItem>.makeStream().continuation)
+    
+    static let emoticonsViewModel = {
+        let emoticons = (1...5).map { ImagePack.Image(shortcode: "windmill\($0)", body: "Windmill \($0)", mediaSource: ImageInfoProxy.mockImage.source) }
+        let imagePackProvider = ImagePackProviderMock()
+        imagePackProvider.imagePacksReturnValue = .success([ImagePack(id: "windmills", displayName: "Windmills",
+                                                                      isEmoticonPack: true, isStickerPack: false, images: emoticons)])
+        return EmojiPickerScreenViewModel(selectedEmojis: [],
+                                          emojiProvider: EmojiProvider(userSettings: .mock()),
+                                          imagePackProvider: imagePackProvider,
+                                          mediaProvider: MediaProviderMock(.init()),
+                                          continuation: AsyncStream<EmojiPickerItem>.makeStream().continuation)
+    }()
     
     static var previews: some View {
-        EmojiPickerScreen(context: viewModel.context, mediaProvider: MediaProviderMock(.init()))
+        EmojiPickerScreen(context: viewModel.context)
             .previewDisplayName("Screen")
             .snapshotPreferences(expect: viewModel.context.observe(\.viewState.categories).map { !$0.isEmpty })
+        
+        EmojiPickerScreen(context: emoticonsViewModel.context)
+            .previewDisplayName("Emoticons")
+            .snapshotPreferences(expect: emoticonsViewModel.context.observe(\.viewState.categories).map { $0.first?.id == "windmills" })
     }
 }
 
 struct EmojiPickerScreenSheet_Previews: PreviewProvider {
     static let viewModel = EmojiPickerScreenViewModel(selectedEmojis: ["😀", "😄"],
-                                                      emojiProvider: EmojiProvider(appSettings: .volatile()),
-                                                      continuation: AsyncStream<EmojiPickerEmojiViewData>.makeStream().continuation)
+                                                      emojiProvider: EmojiProvider(userSettings: .mock()),
+                                                      continuation: AsyncStream<EmojiPickerItem>.makeStream().continuation)
     
     static var previews: some View {
         Text("Timeline view")
             .sheet(isPresented: .constant(true)) {
-                EmojiPickerScreen(context: viewModel.context, mediaProvider: MediaProviderMock(.init()))
+                EmojiPickerScreen(context: viewModel.context)
             }
             .previewDisplayName("Sheet")
-    }
-}
-
-private struct EmojiPickerItemView: View {
-    let emoji: EmojiPickerEmojiViewData
-    let isSelected: Bool
-    let mediaProvider: MediaProviderProtocol
-    
-    var body: some View {
-        ZStack {
-            Circle()
-                .foregroundColor(isSelected ? .compound.bgActionPrimaryRest : .clear)
-            
-            if let customEmoji = emoji.customEmoji {
-                LoadableImage(url: customEmoji.imageURL,
-                              size: CGSize(width: 36, height: 36),
-                              allowsAnimation: true,
-                              mediaProvider: mediaProvider) { image in
-                    image
-                        .scaledToFit()
-                        .frame(width: 36, height: 36)
-                } placeholder: {
-                    Circle()
-                        .foregroundStyle(.compound.bgSubtleSecondary)
-                        .frame(width: 36, height: 36)
-                }
-                .padding(8)
-                .environment(\.shouldAutomaticallyLoadImages, true)
-            } else {
-                Text(emoji.value)
-                    .padding(9.0)
-                    .font(.compound.headingXL)
-            }
-        }
     }
 }

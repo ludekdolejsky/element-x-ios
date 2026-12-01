@@ -211,6 +211,10 @@ final class NitroTimelineActionHandler {
                                          contentType: "audio/mp4") {
         case .success(let transcript):
             guard !Task.isCancelled else { return }
+            // End the busy preview before discarding it so the composer restores its saved reply.
+            sendAction(.composer(action: .setMode(mode: .previewVoiceMessage(state: audioPlayerState,
+                                                                             waveform: .url(recordingURL),
+                                                                             isUploading: false))))
             sendAction(.composer(action: .setMode(mode: .default)))
             sendAction(.composer(action: .setText(plainText: transcript, htmlText: nil)))
             sendAction(.composer(action: .setFocus))

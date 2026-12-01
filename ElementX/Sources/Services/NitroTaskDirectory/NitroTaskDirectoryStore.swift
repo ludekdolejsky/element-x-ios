@@ -101,6 +101,11 @@ actor NitroTaskDirectoryStore: NitroTaskDirectoryStoreProtocol {
     private var nextMutationToken: UInt64 = 0
     private var mutationTokens = [NitroTaskDirectoryKey: UInt64]()
     
+    init(storageDirectory: URL, passphrase: Data) {
+        // Existing Nitro caches derive their key from the session's base64 string.
+        self.init(storageDirectory: storageDirectory, passphrase: passphrase.base64EncodedString())
+    }
+    
     init(storageDirectory: URL, passphrase: String) {
         fileURL = storageDirectory.appending(component: Self.fileName)
         key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: Data(passphrase.utf8)),

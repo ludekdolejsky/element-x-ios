@@ -30,8 +30,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var actionEditCodexPromptIos: String { return UntranslatedL10n.tr("Untranslated", "action_edit_codex_prompt_ios") }
   /// Edit time
   internal static var actionEditTimeIos: String { return UntranslatedL10n.tr("Untranslated", "action_edit_time_ios") }
-  /// Catch me up
-  internal static var actionNitroCatchUpIos: String { return UntranslatedL10n.tr("Untranslated", "action_nitro_catch_up_ios") }
   /// GIF
   internal static var actionNitroGifIos: String { return UntranslatedL10n.tr("Untranslated", "action_nitro_gif_ios") }
   /// Surprise me
@@ -86,16 +84,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var customEmojiMediaWarningTitle: String { return UntranslatedL10n.tr("Untranslated", "custom_emoji_media_warning_title") }
   /// Audio transcription failed.
   internal static var errorAudioTranscriptionFailedIos: String { return UntranslatedL10n.tr("Untranslated", "error_audio_transcription_failed_ios") }
-  /// Catch me up is already running for this room.
-  internal static var errorNitroCatchUpAlreadyRunningIos: String { return UntranslatedL10n.tr("Untranslated", "error_nitro_catch_up_already_running_ios") }
-  /// This room has no previous read marker. Choose a date instead.
-  internal static var errorNitroCatchUpNoReadMarkerIos: String { return UntranslatedL10n.tr("Untranslated", "error_nitro_catch_up_no_read_marker_ios") }
-  /// That range is too large. Choose a more recent date.
-  internal static var errorNitroCatchUpRangeTooLargeIos: String { return UntranslatedL10n.tr("Untranslated", "error_nitro_catch_up_range_too_large_ios") }
-  /// Catch me up failed. Try again.
-  internal static var errorNitroCatchUpRequestFailedIos: String { return UntranslatedL10n.tr("Untranslated", "error_nitro_catch_up_request_failed_ios") }
-  /// This room is no longer available.
-  internal static var errorNitroCatchUpRoomUnavailableIos: String { return UntranslatedL10n.tr("Untranslated", "error_nitro_catch_up_room_unavailable_ios") }
   /// The GIF couldn’t be downloaded. Try another one.
   internal static var errorNitroGifDownloadFailedIos: String { return UntranslatedL10n.tr("Untranslated", "error_nitro_gif_download_failed_ios") }
   /// GIPHY returned an invalid response.
@@ -146,64 +134,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenDeveloperOptionsTriggerSentryTestCrashConfirmationIos: String { return UntranslatedL10n.tr("Untranslated", "screen_developer_options_trigger_sentry_test_crash_confirmation_ios") }
   /// Trigger Sentry test crash
   internal static var screenDeveloperOptionsTriggerSentryTestCrashIos: String { return UntranslatedL10n.tr("Untranslated", "screen_developer_options_trigger_sentry_test_crash_ios") }
-  /// Search
-  internal static var screenHomeTabSearch: String { return UntranslatedL10n.tr("Untranslated", "screen_home_tab_search") }
-  /// You’re already caught up — there are no newer messages in this range.
-  internal static var screenNitroCatchUpAlreadyCaughtUpIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_already_caught_up_ios") }
-  /// What needs my attention?
-  internal static var screenNitroCatchUpAttentionIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_attention_ios") }
-  /// This continues in the background. Reopen Catch me up from the room menu to see progress or the result.
-  internal static var screenNitroCatchUpBackgroundHintIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_background_hint_ios") }
-  /// Catch me up was cancelled
-  internal static var screenNitroCatchUpCancelledIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_cancelled_ios") }
-  /// Cancelling…
-  internal static var screenNitroCatchUpCancellingIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_cancelling_ios") }
-  /// Catch me up is ready for %1$@
-  internal static func screenNitroCatchUpCompletedToastIos(_ p1: Any) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_completed_toast_ios", String(describing: p1))
-  }
-  /// Date and time
-  internal static var screenNitroCatchUpDateIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_date_ios") }
-  /// Events checked: %1$d
-  internal static func screenNitroCatchUpEventsScannedIos(_ p1: Int) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_events_scanned_ios", p1)
-  }
-  /// Catch me up failed
-  internal static var screenNitroCatchUpFailedIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_failed_ios") }
-  /// Catch me up failed for %1$@
-  internal static func screenNitroCatchUpFailedToastIos(_ p1: Any) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_failed_toast_ios", String(describing: p1))
-  }
-  /// From
-  internal static var screenNitroCatchUpFromIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_from_ios") }
-  /// Summarize what happened in %1$@, with links back to the source messages.
-  internal static func screenNitroCatchUpHintIos(_ p1: Any) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_hint_ios", String(describing: p1))
-  }
-  /// Last read
-  internal static var screenNitroCatchUpLastReadIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_last_read_ios") }
-  /// Combining summaries…
-  internal static var screenNitroCatchUpMergingIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_merging_ios") }
-  /// Messages: %1$d
-  internal static func screenNitroCatchUpMessageCountIos(_ p1: Int) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_message_count_ios", p1)
-  }
-  /// Overview
-  internal static var screenNitroCatchUpOverviewIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_overview_ios") }
-  /// Step %1$d of %2$d · Messages: %3$d
-  internal static func screenNitroCatchUpProgressIos(_ p1: Int, _ p2: Int, _ p3: Int) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_progress_ios", p1, p2, p3)
-  }
-  /// Waiting for AI…
-  internal static var screenNitroCatchUpQueuedIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_queued_ios") }
-  /// Reading room history…
-  internal static var screenNitroCatchUpReadingIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_reading_ios") }
-  /// Show me
-  internal static var screenNitroCatchUpShowMeIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_show_me_ios") }
-  /// Summarizing…
-  internal static var screenNitroCatchUpSummarizingIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_summarizing_ios") }
-  /// Catch me up
-  internal static var screenNitroCatchUpTitleIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_catch_up_title_ios") }
   /// Loading GIFs…
   internal static var screenNitroGifLoadingIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_gif_loading_ios") }
   /// No GIFs found.
@@ -382,20 +312,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenRoomTableEditingUnsupportedMessageIos: String { return UntranslatedL10n.tr("Untranslated", "screen_room_table_editing_unsupported_message_ios") }
   /// Edit on Desktop
   internal static var screenRoomTableEditingUnsupportedTitleIos: String { return UntranslatedL10n.tr("Untranslated", "screen_room_table_editing_unsupported_title_ios") }
-  /// Search for chats and messages
-  internal static var screenSearchEmptyStateMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_search_empty_state_message") }
-  /// Start searching...
-  internal static var screenSearchEmptyStateTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_search_empty_state_title") }
-  /// There are no results for “%1$@.” Try a new search term.
-  internal static func screenSearchNoResultsMessage(_ p1: Any) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_search_no_results_message", String(describing: p1))
-  }
-  /// Recent searches
-  internal static var screenSearchRecentSearches: String { return UntranslatedL10n.tr("Untranslated", "screen_search_recent_searches") }
-  /// Chats
-  internal static var screenSearchTabChats: String { return UntranslatedL10n.tr("Untranslated", "screen_search_tab_chats") }
-  /// Messages
-  internal static var screenSearchTabMessages: String { return UntranslatedL10n.tr("Untranslated", "screen_search_tab_messages") }
   /// Clear all data currently stored on this device?
   /// Sign in again to access your account data and messages.
   internal static var softLogoutClearDataDialogContent: String { return UntranslatedL10n.tr("Untranslated", "soft_logout_clear_data_dialog_content") }

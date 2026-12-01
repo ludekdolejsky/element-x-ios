@@ -12,14 +12,14 @@ import Testing
 
 @MainActor
 struct EmojiPickerScreenViewModelTests {
-    var emojiPickerStream: AsyncStream<EmojiPickerEmojiViewData>!
+    var emojiPickerStream: AsyncStream<EmojiPickerItem>!
     
     var viewModel: EmojiPickerScreenViewModel!
     var context: EmojiPickerScreenViewModel.Context {
         viewModel.context
     }
     
-    @Test
+    @Test("Tapping an emoji dismisses the picker and yields it")
     mutating func selectEmoji() async throws {
         // Given a freshly presented emoji picker.
         setupViewModel()
@@ -27,43 +27,17 @@ struct EmojiPickerScreenViewModelTests {
         
         // When the user taps an emoji.
         let deferred = deferFulfillment(viewModel.actions) { $0 == .dismiss }
-        let emoji = EmojiPickerEmojiViewData(id: "wave",
-                                             value: reaction,
-                                             label: "Wave",
-                                             customEmoji: nil)
-        context.send(viewAction: .emojiTapped(emoji: emoji))
+        context.send(viewAction: .emojiTapped(emoji: .init(id: "wave", item: .emoji(reaction))))
         
         // Then the screen should dismiss and yield the emoji before finishing the stream.
         try await deferred.fulfill()
         var iterator = emojiPickerStream.makeAsyncIterator()
-        #expect(await iterator.next() == emoji)
+        #expect(await iterator.next() == .emoji(reaction))
         #expect(await iterator.next() == nil)
     }
     
-    @Test
-    mutating func selectCustomEmojiDoesNotUpdateRecentEmojisBeforeConsumerSucceeds() async throws {
-        let customEmoji = try CustomEmoji(shortcode: "party",
-                                          body: "Party",
-                                          imageURL: #require(URL(string: "mxc://example.org/party")))
-        let emoji = EmojiPickerEmojiViewData(id: "party",
-                                             value: ":party:",
-                                             label: "Party",
-                                             customEmoji: customEmoji)
-        let emojiProvider = TestEmojiProvider()
-        setupViewModel(emojiProvider: emojiProvider)
-        
-        let deferred = deferFulfillment(viewModel.actions) { $0 == .dismiss }
-        context.send(viewAction: .emojiTapped(emoji: emoji))
-        
-        try await deferred.fulfill()
-        var iterator = emojiPickerStream.makeAsyncIterator()
-        #expect(await iterator.next() == emoji)
-        #expect(emojiProvider.markedEmojis.isEmpty)
-        #expect(emojiProvider.recentEmojis.isEmpty)
-    }
-    
-    @Test
-    mutating func stopFinishesTheStream() async {
+    @Test("Stopping without a selection finishes the stream")
+    mutating func stopWithoutSelection() async {
         // Given a freshly presented emoji picker.
         setupViewModel()
         
@@ -75,42 +49,74 @@ struct EmojiPickerScreenViewModelTests {
         #expect(await iterator.next() == nil)
     }
     
+    @Test("Only the room's emoticon packs are offered, can be searched and are selected as custom images")
+    mutating func selectCustomImage() async throws {
+        // Given an emoji picker for a room with an emoticon pack and a sticker-only pack.
+        let wave = try makeCustomImage("wave")
+        let blobcat = try makeCustomImage("blobcat")
+        let sticker = try makeCustomImage("sticker")
+        let imagePackProvider = ImagePackProviderMock()
+        imagePackProvider.imagePacksReturnValue = .success([
+            ImagePack(id: "emoticons", displayName: "Emoticons", isEmoticonPack: true, isStickerPack: false, images: [wave, blobcat]),
+            ImagePack(id: "stickers", displayName: "Stickers", isEmoticonPack: false, isStickerPack: true, images: [sticker])
+        ])
+        let userSettings = UserSettings.mock()
+        setupViewModel(imagePackProvider: imagePackProvider, userSettings: userSettings)
+        var deferredCategories = deferFulfillment(context.observe(\.viewState.categories)) { $0.first?.name == "Emoticons" }
+        try await deferredCategories.fulfill()
+        
+        // Then only the emoticon pack should be offered, before the emoji categories.
+        #expect(context.viewState.categories.filter { !$0.customImages.isEmpty }.map(\.name) == ["Emoticons"])
+        #expect(context.viewState.categories.first?.customImages == [wave, blobcat])
+        
+        // When searching.
+        deferredCategories = deferFulfillment(context.observe(\.viewState.categories)) { $0.first?.emojis.count == 1 }
+        context.send(viewAction: .search(searchString: "BLOB"))
+        try await deferredCategories.fulfill()
+        
+        // Then only the matching images should be offered.
+        #expect(context.viewState.categories.first?.customImages == [blobcat])
+        
+        // When the user taps an image.
+        let image = try #require(context.viewState.categories.first?.emojis.first)
+        let deferred = deferFulfillment(viewModel.actions) { $0 == .dismiss }
+        context.send(viewAction: .emojiTapped(emoji: image))
+        
+        // Then the screen should dismiss and yield the image.
+        try await deferred.fulfill()
+        var iterator = emojiPickerStream.makeAsyncIterator()
+        #expect(await iterator.next() == .customImage(blobcat))
+        #expect(await iterator.next() == nil)
+        
+        // And the image should be offered first as frequently used the next time.
+        setupViewModel(imagePackProvider: imagePackProvider, userSettings: userSettings)
+        deferredCategories = deferFulfillment(context.observe(\.viewState.categories)) { $0.first?.id == EmojiCategory.frequentlyUsedCategoryIdentifier }
+        try await deferredCategories.fulfill()
+        #expect(context.viewState.categories.first?.customImages == [blobcat])
+    }
+    
     // MARK: - Helpers
     
-    private mutating func setupViewModel(selectedEmojis: Set<String> = [],
-                                         emojiProvider: EmojiProviderProtocol = EmojiProvider(appSettings: .volatile())) {
-        let (stream, continuation) = AsyncStream<EmojiPickerEmojiViewData>.makeStream()
+    private mutating func setupViewModel(selectedEmojis: Set<String> = [], imagePackProvider: ImagePackProviderProtocol? = nil, userSettings: UserSettings = .mock()) {
+        let (stream, continuation) = AsyncStream<EmojiPickerItem>.makeStream()
         emojiPickerStream = stream
         
         viewModel = EmojiPickerScreenViewModel(selectedEmojis: selectedEmojis,
-                                               emojiProvider: emojiProvider,
+                                               emojiProvider: EmojiProvider(userSettings: userSettings),
+                                               imagePackProvider: imagePackProvider,
                                                continuation: continuation)
+    }
+    
+    private func makeCustomImage(_ shortcode: String) throws -> ImagePack.Image {
+        try ImagePack.Image(shortcode: shortcode, body: shortcode, mediaSource: MediaSourceProxy(url: #require(URL(string: "mxc://example.org/\(shortcode)")), mimeType: nil))
     }
 }
 
-@MainActor
-private final class TestEmojiProvider: EmojiProviderProtocol {
-    struct RecentEmoji: Equatable {
-        let emoji: String
-        let shortcode: String?
-    }
-    
-    var markedEmojis = [String]()
-    var recentEmojis = [RecentEmoji]()
-    
-    func categories(searchString: String?) async -> [EmojiCategory] {
-        []
-    }
-    
-    func frequentlyUsedSystemEmojis() -> [String] {
-        []
-    }
-    
-    func markEmojiAsFrequentlyUsed(_ emoji: String) {
-        markedEmojis.append(emoji)
-    }
-    
-    func markEmojiAsRecentlyUsed(_ emoji: String, shortcode: String?) async {
-        recentEmojis.append(.init(emoji: emoji, shortcode: shortcode))
+private extension EmojiPickerEmojiCategoryViewData {
+    var customImages: [ImagePack.Image] {
+        emojis.compactMap { emoji in
+            guard case let .customImage(image) = emoji.item else { return nil }
+            return image
+        }
     }
 }

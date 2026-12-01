@@ -9,7 +9,7 @@
 import Testing
 
 struct AppSettingsTests {
-    @Test
+    @Test("The default account provider respects the configured account-provider policy")
     func defaultAccountProvider() {
         let appSettings = AppSettings.volatile()
         #expect(appSettings.defaultAccountProvider == appSettings.accountProviders[0])
@@ -19,6 +19,13 @@ struct AppSettingsTests {
         
         appSettings.override(allowOtherAccountProviders: false)
         #expect(appSettings.defaultAccountProvider == appSettings.accountProviders[0])
+    }
+    
+    @Test("Nitro keeps SDK pausing and native threads enabled by default")
+    func nitroDefaults() {
+        let settings = AppSettings.volatile()
+        #expect(settings.clientPausingAndResumingEnabled == NitroConfiguration.isEnabled)
+        #expect(settings.threadsEnabled == NitroConfiguration.isEnabled)
     }
 }
 
@@ -46,6 +53,6 @@ private extension AppSettings {
                  accountProvisioningHost: accountProvisioningHost,
                  bugReportApplicationID: bugReportApplicationID,
                  analyticsTermsURL: analyticsTermsURL,
-                 mapTilerConfiguration: mapTilerConfiguration.publisher.value)
+                 bundledMapTilerConfiguration: bundledMapTilerConfiguration)
     }
 }

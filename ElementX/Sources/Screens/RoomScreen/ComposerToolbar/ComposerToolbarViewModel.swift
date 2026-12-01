@@ -28,7 +28,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     private let analyticsService: AnalyticsServiceProtocol
     private let draftService: ComposerDraftServiceProtocol
     private let emojiProvider: EmojiProviderProtocol?
-    private let appSettings: AppSettings
+    private let userSettings: UserSettings
     private var identityPinningViolations = [String: RoomMemberProxyProtocol]()
     private var preservedCustomEmojis = [CustomEmoji]()
     
@@ -76,7 +76,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
          completionSuggestionService: CompletionSuggestionServiceProtocol,
          mediaProvider: MediaProviderProtocol,
          mentionDisplayHelper: MentionDisplayHelper,
-         appSettings: AppSettings,
+         userSettings: UserSettings,
          analyticsService: AnalyticsServiceProtocol,
          composerDraftService: ComposerDraftServiceProtocol,
          emojiProvider: EmojiProviderProtocol? = nil,
@@ -88,7 +88,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         self.roomProxy = roomProxy
         draftService = composerDraftService
         self.emojiProvider = emojiProvider
-        self.appSettings = appSettings
+        self.userSettings = userSettings
         let roomInfo = roomProxy.infoPublisher.value
         
         mentionBuilder = MentionBuilder()
@@ -96,7 +96,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         
         super.init(initialViewState: ComposerToolbarViewState(wysiwygViewModel: wysiwygViewModel,
                                                               isRoomEncrypted: roomInfo.isEncrypted,
-                                                              isLocationSharingEnabled: appSettings.mapTilerConfiguration.publisher.value.isEnabled,
+                                                              isLocationSharingEnabled: userSettings.account.mapTilerConfiguration.publisher.value.isEnabled,
                                                               canCreateNitroTask: Self.canCreateNitroTask(roomInfo: roomInfo,
                                                                                                           nitroTasksEnabled: nitroTasksEnabled),
                                                               bindings: .init()),
@@ -234,23 +234,22 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         saveDraft()
     }
     
-    func sendEmoji(_ emoji: EmojiPickerEmojiViewData) {
+    func sendEmoji(_ emoji: EmojiPickerItem) {
         guard state.canSendStandaloneEmoji else { return }
         
-        if let customEmoji = emoji.customEmoji {
+        if case .customImage(let image) = emoji {
+            let customEmoji = CustomEmoji(shortcode: image.shortcode, body: image.body, imageURL: image.mediaSource.url)
             let content = CustomEmojiMessageContent(emoji: customEmoji)
             sendMessage(plain: content.plain,
                         html: content.html,
                         mode: state.composerMode,
                         intentionalMentions: .empty,
-                        customEmojis: [customEmoji],
-                        recentlyUsedEmoji: emoji)
-        } else {
-            sendMessage(plain: emoji.value,
+                        customEmojis: [customEmoji])
+        } else if case .emoji(let value) = emoji {
+            sendMessage(plain: value,
                         html: nil,
                         mode: state.composerMode,
-                        intentionalMentions: .empty,
-                        recentlyUsedEmoji: emoji)
+                        intentionalMentions: .empty)
         }
     }
     
@@ -265,7 +264,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             
             switch state.composerMode {
             case .previewVoiceMessage:
-                actionsSubject.send(.voiceMessage(.send))
+                actionsSubject.send(.voiceMessage(.send(inReplyToEventID: state.voiceMessageReply?.eventID)))
             case .recordVoiceMessage:
                 MXLog.warning("Ignoring send action while recording a voice message.")
             default:
@@ -287,7 +286,11 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         case .editLastMessage:
             actionsSubject.send(.editLastMessage)
         case .cancelReply:
-            set(mode: .default)
+            if state.isVoiceMessageModeActivated {
+                state.voiceMessageReply = nil
+            } else {
+                set(mode: .default)
+            }
         case .cancelEdit:
             cancelEdit()
         case .attach(let attachment):
@@ -370,7 +373,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             pastePlainComposerText(content.plainText)
             return
         }
-
+        
         let selection = wysiwygViewModel.attributedContent.selection
         if case .plainText(let plainText) = content {
             replaceRichComposerText(in: selection, with: plainText)
@@ -418,7 +421,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             break
         }
     }
-
+    
     private func pastePlainComposerText(_ text: String) {
         let attributedText = NSMutableAttributedString(attributedString: context.plainComposerText)
         let selection = context.selectedRange
@@ -518,7 +521,13 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                     return
                 }
                 
-                set(mode: .reply(eventID: eventID, replyDetails: reply.details, isThread: reply.isThreaded))
+                let replyMode = ComposerMode.reply(eventID: eventID, replyDetails: reply.details, isThread: reply.isThreaded)
+                // A voice message may have been started while the reply was loading.
+                if state.voiceMessageReply?.eventID == eventID {
+                    state.voiceMessageReply = replyMode.reply
+                } else if state.composerMode.replyEventID == eventID {
+                    set(mode: replyMode)
+                }
             }
         }
     }
@@ -527,9 +536,11 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         let plainText: String
         let htmlText: String?
         let type: ComposerDraftProxy.ComposerDraftType
+        // Keep the reply of a voice message being recorded.
+        let composerMode = state.voiceMessageReply?.composerMode ?? state.composerMode
         
         if context.composerFormattingEnabled {
-            if wysiwygViewModel.isContentEmpty, state.composerMode == .default {
+            if wysiwygViewModel.isContentEmpty, composerMode == .default {
                 if isVolatile {
                     draftService.clearVolatileDraft()
                 } else {
@@ -543,7 +554,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             let renderedHTML = renderedCustomEmojiHTML(plain: plainText, html: wysiwygViewModel.content.html)
             htmlText = renderedHTML?.isEmpty == false ? renderedHTML : nil
         } else {
-            if context.plainComposerText.string.isEmpty, state.composerMode == .default {
+            if context.plainComposerText.string.isEmpty, composerMode == .default {
                 if isVolatile {
                     draftService.clearVolatileDraft()
                 } else {
@@ -561,7 +572,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             }
         }
         
-        switch state.composerMode {
+        switch composerMode {
         case .default:
             type = .newMessage
         case .edit(.eventID(let originalEventID), .default):
@@ -592,8 +603,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                              html: String?,
                              mode: ComposerMode,
                              intentionalMentions: IntentionalMentions,
-                             customEmojis: [CustomEmoji] = [],
-                             recentlyUsedEmoji: EmojiPickerEmojiViewData? = nil) {
+                             customEmojis: [CustomEmoji] = []) {
         let formattedHTML = renderedCustomEmojiHTML(plain: plain, html: html, customEmojis: customEmojis)
         let action = ComposerToolbarViewModelAction.sendMessage(plain: plain,
                                                                 html: formattedHTML,
@@ -601,7 +611,6 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                                                                 intentionalMentions: intentionalMentions)
         guard shouldWarnBeforeSendingCustomEmoji(html: formattedHTML) else {
             actionsSubject.send(action)
-            recordUsage(of: recentlyUsedEmoji)
             return
         }
         
@@ -613,19 +622,10 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                                          },
                                          secondaryButton: .init(title: L10n.actionContinue) { [weak self] in
                                              guard let self else { return }
-                                             appSettings.hasAcknowledgedCustomEmojiMediaWarning = true
+                                             userSettings.app.hasAcknowledgedCustomEmojiMediaWarning = true
                                              state.bindings.alertInfo = nil
                                              actionsSubject.send(action)
-                                             recordUsage(of: recentlyUsedEmoji)
                                          })
-    }
-    
-    private func recordUsage(of emoji: EmojiPickerEmojiViewData?) {
-        guard let emoji, let emojiProvider else { return }
-        Task {
-            await emojiProvider.markEmojiAsRecentlyUsed(emoji.reactionKey,
-                                                        shortcode: emoji.customEmoji?.shortcode)
-        }
     }
     
     private func sendMessageResolvingCustomEmojis(plain: String,
@@ -725,7 +725,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     
     private func shouldWarnBeforeSendingCustomEmoji(html: String?) -> Bool {
         guard state.isRoomEncrypted,
-              !appSettings.hasAcknowledgedCustomEmojiMediaWarning,
+              !userSettings.app.hasAcknowledgedCustomEmojiMediaWarning,
               let html else {
             return false
         }
@@ -866,12 +866,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             if let customEmoji = emoji.customEmoji {
                 preservedCustomEmojis.append(customEmoji)
             }
-            if let emojiProvider {
-                Task {
-                    await emojiProvider.markEmojiAsRecentlyUsed(emoji.reactionKey,
-                                                                shortcode: emoji.customEmoji?.shortcode)
-                }
-            }
+            emojiProvider?.markEmojiAsFrequentlyUsed(emoji.reactionKey)
             completionSuggestionService.setSuggestionTrigger(nil)
         }
     }
@@ -896,11 +891,31 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     }
     
     private func set(mode: ComposerMode) {
-        if state.composerMode.isLoadingReply, state.composerMode.replyEventID != mode.replyEventID {
+        if state.composerMode.isLoadingReply, state.composerMode.replyEventID != mode.replyEventID, mode.isTextEditingEnabled {
             replyLoadingTask?.cancel()
         }
         
         guard mode != state.composerMode else { return }
+        
+        switch (state.composerMode, mode) {
+        case (.reply, .recordVoiceMessage):
+            state.voiceMessageReply = state.composerMode.reply
+        case (_, .recordVoiceMessage), (_, .previewVoiceMessage):
+            break
+        case (.recordVoiceMessage, .reply), (.previewVoiceMessage(_, _, isUploading: false), .reply):
+            // Replying to another message keeps the voice message and sends it as a reply to that one instead.
+            state.voiceMessageReply = mode.reply
+            return
+        case (.recordVoiceMessage, .default), (.previewVoiceMessage(_, _, isUploading: false), .default):
+            guard let voiceMessageReply = state.voiceMessageReply else { break }
+            // The voice message was discarded, go back to replying without popping the keyboard.
+            state.voiceMessageReply = nil
+            state.composerMode = voiceMessageReply.composerMode
+            return
+        default:
+            // Any other mode (sent voice message or edit) drops the stored reply.
+            state.voiceMessageReply = nil
+        }
         
         state.composerMode = mode
         originalEditContent = nil
@@ -937,26 +952,26 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             setPlainComposerText(text)
         }
     }
-
+    
     private func setPlainComposerText(_ text: String) {
         let attributedString = NSMutableAttributedString(string: text)
-
+        
         parseUserMentionsMarkdown(text) { range, url in
             attributedString.addAttribute(.link, value: url, range: range)
         }
-
+        
         for match in MatrixEntityRegex.allUsersRegex.matches(in: attributedString.string) {
             attributedString.addAttribute(.MatrixAllUsersMention, value: true, range: match.range)
         }
-
+        
         attributedStringBuilder.addMatrixEntityPermalinkAttributesTo(attributedString)
         state.bindings.plainComposerText = attributedString
     }
-
+    
     private func setPlainComposerTextFromRichComposer() {
         let attributedString = NSMutableAttributedString(attributedString: wysiwygViewModel.attributedContent.text)
         let fullRange = NSRange(location: 0, length: attributedString.length)
-
+        
         attributedString.enumerateAttribute(.MatrixUserID, in: fullRange) { value, range, _ in
             guard let userID = value as? String,
                   let url = try? URL(string: matrixToUserPermalink(userId: userID)) else {
@@ -964,7 +979,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             }
             attributedString.addAttribute(.link, value: url, range: range)
         }
-
+        
         attributedString.enumerateAttribute(.MatrixRoomAlias, in: fullRange) { value, range, _ in
             guard let roomAlias = value as? String,
                   let url = try? URL(string: matrixToRoomAliasPermalink(roomAlias: roomAlias)) else {
@@ -972,7 +987,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             }
             attributedString.addAttribute(.link, value: url, range: range)
         }
-
+        
         state.bindings.plainComposerText = attributedString
     }
     
@@ -1147,7 +1162,7 @@ private final class ComposerMentionReplacer: MentionReplacer {
 // MARK: - Mocks
 
 extension ComposerToolbarViewModel {
-    enum MockMode { case editing, recordVoiceMessage, previewVoiceMessage(isUploading: Bool), reply(isLoading: Bool) }
+    enum MockMode { case editing, recordVoiceMessage, previewVoiceMessage(isUploading: Bool, isReplying: Bool = false), reply(isLoading: Bool) }
     
     static func mock(focused: Bool = false,
                      message: String = "",
@@ -1173,18 +1188,25 @@ extension ComposerToolbarViewModel {
                                                  completionSuggestionService: CompletionSuggestionServiceMock(configuration: .init(suggestions: suggestions)),
                                                  mediaProvider: MediaProviderMock(.init()),
                                                  mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
-                                                 appSettings: .volatile(),
+                                                 userSettings: .mock(),
                                                  analyticsService: AnalyticsServiceMock(.init()),
                                                  composerDraftService: ComposerDraftServiceMock(.init()))
         viewModel.state.bindings.composerFocused = focused
         viewModel.state.bindings.plainComposerText = NSAttributedString(string: message)
+        
+        let loadedReplyDetails = TimelineItemReplyDetails.loaded(sender: .init(id: "", displayName: "Test"),
+                                                                 eventID: "",
+                                                                 eventContent: .message(.text(.init(body: "Hello World!"))))
         
         switch mockMode {
         case .editing:
             viewModel.state.composerMode = .edit(originalEventOrTransactionID: .eventID(""), type: .default)
         case .recordVoiceMessage:
             viewModel.state.composerMode = .recordVoiceMessage(state: AudioRecorderState())
-        case .previewVoiceMessage(let isUploading):
+        case .previewVoiceMessage(let isUploading, let isReplying):
+            if isReplying {
+                viewModel.state.voiceMessageReply = .init(eventID: UUID().uuidString, replyDetails: loadedReplyDetails, isThread: false)
+            }
             viewModel.state.composerMode = .previewVoiceMessage(state: AudioPlayerState(id: .recorderPreview,
                                                                                         title: L10n.commonVoiceMessage,
                                                                                         duration: 10.0),
@@ -1194,9 +1216,7 @@ extension ComposerToolbarViewModel {
             let replyDetails: TimelineItemReplyDetails = if isLoading {
                 .loading(eventID: "")
             } else {
-                .loaded(sender: .init(id: "", displayName: "Test"),
-                        eventID: "",
-                        eventContent: .message(.text(.init(body: "Hello World!"))))
+                loadedReplyDetails
             }
             viewModel.state.composerMode = .reply(eventID: UUID().uuidString, replyDetails: replyDetails, isThread: false)
         case nil:

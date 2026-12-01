@@ -11,7 +11,6 @@ import Foundation
 import SwiftState
 
 enum SpaceFlowCoordinatorAction {
-    case presentCallScreen(roomProxy: JoinedRoomProxyProtocol, isVoiceCall: Bool)
     case presentNitroTasks(roomID: String, roomName: String)
     case presentNitroReminders(roomID: String, roomName: String)
     case verifyUser(userID: String)
@@ -401,8 +400,7 @@ class SpaceFlowCoordinator: FlowCoordinatorProtocol {
         
         let parameters = JoinRoomScreenCoordinatorParameters(source: .space(spaceServiceRoom),
                                                              userSession: flowParameters.userSession,
-                                                             userIndicatorController: flowParameters.userIndicatorController,
-                                                             appSettings: flowParameters.appSettings)
+                                                             userIndicatorController: flowParameters.userIndicatorController)
         let coordinator = JoinRoomScreenCoordinator(parameters: parameters)
         coordinator.actionsPublisher
             .sink { [weak self] action in
@@ -507,8 +505,6 @@ class SpaceFlowCoordinator: FlowCoordinatorProtocol {
                 guard let self else { return }
                 
                 switch action {
-                case .presentCallScreen(let roomProxy, let isVoiceCall):
-                    actionsSubject.send(.presentCallScreen(roomProxy: roomProxy, isVoiceCall: isVoiceCall))
                 case .presentNitroTasks(let roomID, let roomName):
                     actionsSubject.send(.presentNitroTasks(roomID: roomID, roomName: roomName))
                 case .presentNitroReminders(let roomID, let roomName):
@@ -536,8 +532,6 @@ class SpaceFlowCoordinator: FlowCoordinatorProtocol {
                 guard let self else { return }
                 
                 switch action {
-                case .presentCallScreen(let roomProxy, let isVoiceCall):
-                    actionsSubject.send(.presentCallScreen(roomProxy: roomProxy, isVoiceCall: isVoiceCall))
                 case .presentNitroTasks(let roomID, let roomName):
                     actionsSubject.send(.presentNitroTasks(roomID: roomID, roomName: roomName))
                 case .presentNitroReminders(let roomID, let roomName):
@@ -568,8 +562,6 @@ class SpaceFlowCoordinator: FlowCoordinatorProtocol {
             switch actions {
             case .finished:
                 stateMachine.tryEvent(.stopMembersFlow)
-            case .presentCallScreen(let roomProxy, let isVoiceCall):
-                actionsSubject.send(.presentCallScreen(roomProxy: roomProxy, isVoiceCall: isVoiceCall))
             case .presentNitroTasks(let roomID, let roomName):
                 actionsSubject.send(.presentNitroTasks(roomID: roomID, roomName: roomName))
             case .presentNitroReminders(let roomID, let roomName):
@@ -596,8 +588,6 @@ class SpaceFlowCoordinator: FlowCoordinatorProtocol {
                 if leftRoom {
                     stateMachine.tryEvent(.leftSpace)
                 }
-            case .presentCallScreen(let roomProxy, let isVoiceCall):
-                actionsSubject.send(.presentCallScreen(roomProxy: roomProxy, isVoiceCall: isVoiceCall))
             case .presentNitroTasks(let roomID, let roomName):
                 actionsSubject.send(.presentNitroTasks(roomID: roomID, roomName: roomName))
             case .presentNitroReminders(let roomID, let roomName):

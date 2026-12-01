@@ -277,7 +277,7 @@ struct NitroTaskDirectoryServiceTests {
                                           deviceId: "DEVICE",
                                           homeserverUrl: "https://example.org",
                                           oauthData: nil,
-                                          slidingSyncVersion: .native)
+                                          slidingSyncVersion: .stable)
         client.requestOpenidTokenReturnValue = OpenIdToken(accessToken: "token",
                                                            tokenType: "Bearer",
                                                            matrixServerName: "example.org",

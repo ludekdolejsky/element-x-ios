@@ -47,7 +47,8 @@ nonisolated extension AttributedString {
                 .plainText
             }
             
-            components.append(AttributedStringBuilderComponent(id: "\(components.count)-\(String(attributedString.characters))",
+            // Position distinguishes repeated text; the attribute hash also refreshes formatting-only edits.
+            components.append(AttributedStringBuilderComponent(id: "\(components.count)-\(attributedString.hashValue)",
                                                                attributedString: attributedString,
                                                                type: componentType))
         }

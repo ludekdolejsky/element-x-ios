@@ -7,20 +7,20 @@
 //
 
 import Combine
-import MatrixRustSDK
+import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 typealias MediaUploadPreviewScreenViewModelType = StateStoreViewModelV2<MediaUploadPreviewScreenViewState, MediaUploadPreviewScreenViewAction>
 
 class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, MediaUploadPreviewScreenViewModelProtocol {
-    private let timelineController: TimelineControllerProtocol
+    private let mediaSender: MediaSenderProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
     
     private let mediaUploadingPreprocessor: MediaUploadingPreprocessor
     private var mediaURLs: [URL]
     
     private var processingTask: Task<Result<[MediaInfo], MediaUploadingPreprocessorError>, Never>
-    private var requestHandle: SendAttachmentJoinHandleProtocol?
     private let clientProxy: ClientProxyProtocol
     private let galleryEnabled: Bool
     
@@ -36,12 +36,12 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
          shouldShowCaptionWarning: Bool,
          galleryEnabled: Bool,
          mediaUploadingPreprocessor: MediaUploadingPreprocessor,
-         timelineController: TimelineControllerProtocol,
+         mediaSender: MediaSenderProtocol,
          clientProxy: ClientProxyProtocol,
          userIndicatorController: UserIndicatorControllerProtocol) {
         self.mediaURLs = mediaURLs
         self.mediaUploadingPreprocessor = mediaUploadingPreprocessor
-        self.timelineController = timelineController
+        self.mediaSender = mediaSender
         self.clientProxy = clientProxy
         self.userIndicatorController = userIndicatorController
         self.galleryEnabled = galleryEnabled
@@ -49,9 +49,12 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
         // Start processing the media whilst the user is reviewing it/adding a caption.
         processingTask = Self.processMedia(at: mediaURLs, preprocessor: mediaUploadingPreprocessor, clientProxy: clientProxy)
         
+        let drawableMediaIndices = ProcessInfo.processInfo.isiOSAppOnMac ? [] : Set(mediaURLs.indices.filter { Self.canDraw(onMediaAt: mediaURLs[$0]) })
+        
         super.init(initialViewState: MediaUploadPreviewScreenViewState(mediaURLs: mediaURLs,
                                                                        title: title,
                                                                        shouldShowCaptionWarning: shouldShowCaptionWarning,
+                                                                       drawableMediaIndices: drawableMediaIndices,
                                                                        bindings: .init(caption: caption ?? NSAttributedString())))
     }
     
@@ -61,32 +64,26 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
         
         switch viewAction {
         case .send:
+            guard !state.shouldDisableInteraction else { return }
+            
             startLoading()
             
-            Task {
+            Task { [processingTask] in
                 defer { stopLoading() }
                 
-                switch await processingTask.value {
+                let result = await processingTask.value
+                guard !processingTask.isCancelled else { return }
+                switch result {
                 case .success(let mediaInfos):
-                    if galleryEnabled, mediaInfos.count > 1 {
-                        switch await sendGallery(mediaInfos: mediaInfos, caption: caption) {
-                        case .success:
-                            break
-                        case .failure(let error):
-                            MXLog.error("Failed sending gallery with error: \(error)")
-                            showError(label: L10n.screenMediaUploadPreviewErrorFailedSending)
-                        }
-                    } else {
-                        var perItemCaption = caption
-                        for mediaInfo in mediaInfos {
-                            switch await sendAttachment(mediaInfo: mediaInfo, caption: perItemCaption) {
-                            case .success:
-                                perItemCaption = nil // Set the caption only on the first uploaded file.
-                            case .failure(let error):
-                                MXLog.error("Failed sending media with error: \(error)")
-                                showError(label: L10n.screenMediaUploadPreviewErrorFailedSending)
-                            }
-                        }
+                    switch await mediaSender.sendMedia(mediaInfos, caption: caption, galleryEnabled: galleryEnabled) {
+                    case .success(let sentCount) where sentCount < mediaInfos.count:
+                        MXLog.error("Failed sending \(mediaInfos.count - sentCount) of \(mediaInfos.count) files.")
+                        showError(label: L10n.screenMediaUploadPreviewErrorFailedSending)
+                    case .success:
+                        break
+                    case .failure(let error):
+                        MXLog.error("Failed sending media with error: \(error)")
+                        showError(label: L10n.screenMediaUploadPreviewErrorFailedSending)
                     }
                     
                     actionsSubject.send(.dismiss)
@@ -100,7 +97,6 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
                 }
             }
         case .cancel:
-            requestHandle?.cancel()
             actionsSubject.send(.dismiss)
         case .editedMedia(let image, let index):
             guard mediaURLs.indices.contains(index),
@@ -110,48 +106,17 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
             
             do {
                 try data.write(to: mediaURLs[index], options: .atomic)
-                
-                state.mediaEditVersion += 1
-                
-                processingTask.cancel()
-                processingTask = Self.processMedia(at: mediaURLs, preprocessor: mediaUploadingPreprocessor, clientProxy: clientProxy)
+                reloadEditedMedia()
             } catch {
                 MXLog.error("Failed writing cropped image with error: \(error)")
             }
+        case .savingDrawing:
+            state.shouldDisableInteraction = true
+        case .savedDrawing(let index, let didDraw):
+            state.shouldDisableInteraction = false
+            guard didDraw, mediaURLs.indices.contains(index) else { return }
+            reloadEditedMedia()
         }
-    }
-    
-    private func sendGallery(mediaInfos: [MediaInfo], caption: String?) async -> Result<Void, TimelineControllerError> {
-        let itemInfos: [GalleryItemInfo] = mediaInfos.map { mediaInfo in
-            switch mediaInfo {
-            case let .image(imageURL, thumbnailURL, imageInfo):
-                .image(imageInfo: imageInfo,
-                       source: .file(filename: imageURL.path(percentEncoded: false)),
-                       caption: nil,
-                       formattedCaption: nil,
-                       thumbnailSource: .file(filename: thumbnailURL.path(percentEncoded: false)))
-            case let .video(videoURL, thumbnailURL, videoInfo):
-                .video(videoInfo: videoInfo,
-                       source: .file(filename: videoURL.path(percentEncoded: false)),
-                       caption: nil,
-                       formattedCaption: nil,
-                       thumbnailSource: .file(filename: thumbnailURL.path(percentEncoded: false)))
-            case let .audio(audioURL, audioInfo):
-                .audio(audioInfo: audioInfo,
-                       source: .file(filename: audioURL.path(percentEncoded: false)),
-                       caption: nil,
-                       formattedCaption: nil)
-            case let .file(fileURL, fileInfo):
-                .file(fileInfo: fileInfo,
-                      source: .file(filename: fileURL.path(percentEncoded: false)),
-                      caption: nil,
-                      formattedCaption: nil)
-            }
-        }
-        
-        return await timelineController.sendGallery(itemInfos: itemInfos,
-                                                    caption: caption,
-                                                    inReplyToEventID: nil)
     }
     
     func stopProcessing() {
@@ -160,43 +125,29 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
     
     // MARK: - Private
     
+    /// Reloads the preview and prepares the media again after a picture was changed on disk.
+    private func reloadEditedMedia() {
+        state.mediaEditVersion += 1
+        
+        processingTask.cancel()
+        processingTask = Self.processMedia(at: mediaURLs, preprocessor: mediaUploadingPreprocessor, clientProxy: clientProxy)
+    }
+    
+    /// Whether the media is a still picture. Markup would flatten an animated image to a single frame.
+    private static func canDraw(onMediaAt url: URL) -> Bool {
+        guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            return false
+        }
+        return CGImageSourceGetCount(source) == 1
+    }
+    
     private static func processMedia(at urls: [URL],
                                      preprocessor: MediaUploadingPreprocessor,
                                      clientProxy: ClientProxyProtocol) -> Task<Result<[MediaInfo], MediaUploadingPreprocessorError>, Never> {
         Task {
             guard case let .success(maxUploadSize) = await clientProxy.maxMediaUploadSize else { return .failure(.maxUploadSizeUnknown) }
             return await preprocessor.processMedia(at: urls, maxUploadSize: maxUploadSize)
-        }
-    }
-    
-    private func sendAttachment(mediaInfo: MediaInfo, caption: String?) async -> Result<Void, TimelineControllerError> {
-        let requestHandle: (@MainActor @Sendable (SendAttachmentJoinHandleProtocol) -> Void) = { [weak self] handle in
-            self?.requestHandle = handle
-        }
-        
-        switch mediaInfo {
-        case let .image(imageURL, thumbnailURL, imageInfo):
-            return await timelineController.sendImage(url: imageURL,
-                                                      thumbnailURL: thumbnailURL,
-                                                      imageInfo: imageInfo,
-                                                      caption: caption,
-                                                      requestHandle: requestHandle)
-        case let .video(videoURL, thumbnailURL, videoInfo):
-            return await timelineController.sendVideo(url: videoURL,
-                                                      thumbnailURL: thumbnailURL,
-                                                      videoInfo: videoInfo,
-                                                      caption: caption,
-                                                      requestHandle: requestHandle)
-        case let .audio(audioURL, audioInfo):
-            return await timelineController.sendAudio(url: audioURL,
-                                                      audioInfo: audioInfo,
-                                                      caption: caption,
-                                                      requestHandle: requestHandle)
-        case let .file(fileURL, fileInfo):
-            return await timelineController.sendFile(url: fileURL,
-                                                     fileInfo: fileInfo,
-                                                     caption: caption,
-                                                     requestHandle: requestHandle)
         }
     }
     
@@ -215,7 +166,6 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
     private func stopLoading() {
         userIndicatorController.retractIndicatorWithId(Self.loadingIndicatorIdentifier)
         state.shouldDisableInteraction = false
-        requestHandle = nil
     }
     
     private func showError(label: String) {

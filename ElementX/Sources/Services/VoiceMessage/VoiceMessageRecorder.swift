@@ -88,11 +88,9 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     // MARK: - Preview
     
     func startPlayback() async -> Result<Void, VoiceMessageRecorderError> {
-        guard let previewAudioPlayerState, let url = audioRecorder.audioFileURL else {
-            return .failure(.previewNotAvailable)
-        }
-        
-        guard let audioPlayer = previewAudioPlayer else {
+        guard let previewAudioPlayerState,
+              let url = audioRecorder.audioFileURL,
+              let audioPlayer = previewAudioPlayer else {
             return .failure(.previewNotAvailable)
         }
         
@@ -144,7 +142,8 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
     }
     
     func sendVoiceMessage(timelineController: TimelineControllerProtocol,
-                          audioConverter: AudioConverterProtocol) async -> Result<Void, VoiceMessageRecorderError> {
+                          audioConverter: AudioConverterProtocol,
+                          inReplyToEventID: String?) async -> Result<Void, VoiceMessageRecorderError> {
         guard let url = audioRecorder.audioFileURL else {
             return .failure(VoiceMessageRecorderError.missingRecordingFile)
         }
@@ -178,7 +177,8 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
         
         let result = await timelineController.sendVoiceMessage(url: oggFile,
                                                                audioInfo: audioInfo,
-                                                               waveform: waveform) { _ in }
+                                                               waveform: waveform,
+                                                               inReplyToEventID: inReplyToEventID) { _ in }
         
         if case .failure(let error) = result {
             MXLog.error("Failed to send the voice message. \(error)")
@@ -213,14 +213,13 @@ class VoiceMessageRecorder: VoiceMessageRecorderProtocol {
             MXLog.info("audio recorder did stop recording")
             if !recordingCancelled {
                 Task {
-                    guard case .success = await finalizeRecording() else {
+                    guard case .success = await finalizeRecording(),
+                          let recordingURL = audioRecorder.audioFileURL,
+                          let previewAudioPlayerState else {
                         actionsSubject.send(.didFailWithError(error: VoiceMessageRecorderError.previewNotAvailable))
                         return
                     }
-                    guard let recordingURL = audioRecorder.audioFileURL, let previewAudioPlayerState else {
-                        actionsSubject.send(.didFailWithError(error: VoiceMessageRecorderError.previewNotAvailable))
-                        return
-                    }
+                    
                     mediaPlayerProvider.register(audioPlayerState: previewAudioPlayerState)
                     actionsSubject.send(.didStopRecording(previewState: previewAudioPlayerState, url: recordingURL))
                 }

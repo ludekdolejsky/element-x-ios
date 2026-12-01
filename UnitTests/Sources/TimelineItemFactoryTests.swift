@@ -11,7 +11,6 @@ import MatrixRustSDK
 import SwiftUI
 import Testing
 
-@MainActor
 struct TimelineItemFactoryTests {
     @Test
     func callInvite() throws {
@@ -58,13 +57,12 @@ struct TimelineItemFactoryTests {
         
         let item = try #require(factory.buildTimelineItem(for: eventProxy, isDM: false) as? TextRoomTimelineItem)
         let formattedBody = try #require(item.content.formattedBody)
-        let attachments: [PillTextAttachment] = formattedBody.runs.compactMap { run in
-            run.attachment as? PillTextAttachment
+        let attachments: [EmoticonTextAttachment] = formattedBody.runs.compactMap { run in
+            run.attachment as? EmoticonTextAttachment
         }
         
-        #expect(attachments.map(\.pillData.type) == [
-            .customEmoji(urlString: "mxc://example.org/meatspin", alt: "Meatspin", shortcode: "meatspin")
-        ])
+        #expect(attachments.map(\.url) == [URL(string: "mxc://example.org/meatspin")])
+        #expect(attachments.map(\.accessibilityLabel) == ["Meatspin"])
         #expect(!String(formattedBody.characters).contains("[img:"))
     }
     
@@ -117,13 +115,12 @@ struct TimelineItemFactoryTests {
     
     private func expectCustomEmoji(in attributedString: AttributedString?) throws {
         let attributedString = try #require(attributedString)
-        let attachments: [PillTextAttachment] = attributedString.runs.compactMap { run in
-            run.attachment as? PillTextAttachment
+        let attachments: [EmoticonTextAttachment] = attributedString.runs.compactMap { run in
+            run.attachment as? EmoticonTextAttachment
         }
         
-        #expect(attachments.map(\.pillData.type) == [
-            .customEmoji(urlString: "mxc://example.org/meatspin", alt: "Meatspin", shortcode: "meatspin")
-        ])
+        #expect(attachments.map(\.url) == [URL(string: "mxc://example.org/meatspin")])
+        #expect(attachments.map(\.accessibilityLabel) == ["Meatspin"])
         #expect(!String(attributedString.characters).contains("[img:"))
     }
 }

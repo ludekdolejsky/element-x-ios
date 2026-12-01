@@ -8,7 +8,7 @@
 
 import Foundation
 
-typealias EmojiPickerScreenContinuation = AsyncStream<EmojiPickerEmojiViewData>.Continuation
+typealias EmojiPickerScreenContinuation = AsyncStream<EmojiPickerItem>.Continuation
 enum EmojiPickerScreenMode { case reaction, userStatus }
 
 enum EmojiPickerScreenViewModelAction {
@@ -36,12 +36,13 @@ enum EmojiPickerScreenViewAction {
 
 struct EmojiPickerEmojiCategoryViewData: Identifiable {
     let id: String
-    let nameOverride: String?
     let emojis: [EmojiPickerEmojiViewData]
+    /// The name of the category when it isn't one of the built-in ones (e.g. a custom image pack).
+    var customName: String?
     
     var name: String {
-        if let nameOverride {
-            return nameOverride
+        if let customName {
+            return customName
         }
         
         switch id {
@@ -62,20 +63,28 @@ struct EmojiPickerEmojiCategoryViewData: Identifiable {
         case "flags":
             return L10n.emojiPickerCategoryFlags
         case EmojiCategory.frequentlyUsedCategoryIdentifier:
-            return L10n.emojiPickerCategoryRecent
+            return L10n.commonFrequentlyUsed
         default:
-            return id
+            MXLog.failure("Missing translation for emoji category with id \(id)")
+            return ""
         }
     }
 }
 
-nonisolated struct EmojiPickerEmojiViewData: Equatable, Identifiable, Sendable {
-    let id: String
-    let value: String
-    let label: String
-    let customEmoji: CustomEmoji?
+struct EmojiPickerEmojiViewData: Identifiable {
+    var id: String
+    let item: EmojiPickerItem
+}
+
+enum EmojiPickerItem: Hashable {
+    case emoji(String)
+    case customImage(ImagePack.Image)
     
-    var reactionKey: String {
-        customEmoji?.imageURL.absoluteString ?? value
+    /// The reaction key: the emoji itself or the `mxc://` URL of the custom image.
+    var key: String {
+        switch self {
+        case .emoji(let emoji): emoji
+        case .customImage(let image): image.mediaSource.url.absoluteString
+        }
     }
 }

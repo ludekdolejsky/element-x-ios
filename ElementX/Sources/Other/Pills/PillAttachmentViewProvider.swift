@@ -11,7 +11,7 @@ import SwiftUIIntrospect
 import UIKit
 import WysiwygComposer
 
-protocol PillAttachmentViewProviderDelegate: AnyObject {
+protocol TextAttachmentViewProviderDelegate: AnyObject {
     var timelineContext: TimelineViewModel.Context? { get }
     
     func registerPillView(_ pillView: UIView)
@@ -19,7 +19,7 @@ protocol PillAttachmentViewProviderDelegate: AnyObject {
 }
 
 final class PillAttachmentViewProvider: NSTextAttachmentViewProvider, NSSecureCoding {
-    private weak var delegate: PillAttachmentViewProviderDelegate?
+    private weak var delegate: TextAttachmentViewProviderDelegate?
     
     // MARK: - Override
     
@@ -31,7 +31,7 @@ final class PillAttachmentViewProvider: NSTextAttachmentViewProvider, NSSecureCo
         nonisolated(unsafe) let provider = self
         MainActor.assumeIsolated {
             // Keep a reference to the parent text view for size adjustments and pills flushing.
-            provider.delegate = parentView?.superview as? PillAttachmentViewProviderDelegate
+            provider.delegate = parentView?.superview as? TextAttachmentViewProviderDelegate
         }
         tracksTextAttachmentViewBounds = true
     }
@@ -49,42 +49,27 @@ final class PillAttachmentViewProvider: NSTextAttachmentViewProvider, NSSecureCo
                 return
             }
             
-            switch pillData.type {
-            case .customEmoji(let urlString, let alt, _):
-                let view = CustomEmojiAttachmentView(urlString: urlString,
-                                                     alt: alt,
-                                                     lineHeight: pillData.fontData.lineHeight,
-                                                     mediaProvider: provider.delegate?.timelineContext?.mediaProvider)
-                let controller = UIHostingController(rootView: view)
-                controller.view.backgroundColor = .clear
-                controller.view.isUserInteractionEnabled = false
-                controller.view.isAccessibilityElement = true
-                controller.view.accessibilityLabel = alt
-                provider.view = controller.view
-                provider.delegate?.registerPillView(controller.view)
-            default:
-                let context: PillContext
-                if ProcessInfo.isXcodePreview || ProcessInfo.isRunningTests {
-                    // The mock viewModel simulates the loading logic for testing purposes
-                    context = PillContext.mock(viewState: .mention(isOwnMention: false, displayText: "Alice", statusEmoji: nil),
-                                               delay: .seconds(2))
-                } else if let timelineContext = provider.delegate?.timelineContext {
-                    context = PillContext(timelineContext: timelineContext, data: pillData)
-                } else {
-                    MXLog.failure("Missing room context")
-                    return
-                }
-                
-                let view = PillView(context: context) { [weak provider] in
-                    provider?.delegate?.invalidateTextAttachmentsDisplay()
-                }
-                let controller = UIHostingController(rootView: view)
-                controller.view.backgroundColor = .clear
-                // This allows the text view to handle it as a link
-                controller.view.isUserInteractionEnabled = false
-                provider.view = controller.view
-                provider.delegate?.registerPillView(controller.view)
+            let context: PillContext
+            if ProcessInfo.isXcodePreview || ProcessInfo.isRunningTests {
+                // The mock viewModel simulates the loading logic for testing purposes
+                context = PillContext.mock(viewState: .mention(isOwnMention: false, displayText: "Alice", statusEmoji: nil),
+                                           delay: .seconds(2))
+            } else if let timelineContext = provider.delegate?.timelineContext {
+                context = PillContext(timelineContext: timelineContext, data: pillData)
+            } else {
+                MXLog.failure("Missing room context")
+                return
             }
+            
+            let view = PillView(context: context) { [weak provider] in
+                provider?.delegate?.invalidateTextAttachmentsDisplay()
+            }
+            let controller = UIHostingController(rootView: view)
+            controller.view.backgroundColor = .clear
+            // This allows the text view to handle it as a link
+            controller.view.isUserInteractionEnabled = false
+            provider.view = controller.view
+            provider.delegate?.registerPillView(controller.view)
         }
     }
     
@@ -117,48 +102,10 @@ final class ComposerMentionDisplayHelper: MentionDisplayHelper {
     }
 }
 
-extension WysiwygTextView: PillAttachmentViewProviderDelegate {
+extension WysiwygTextView: TextAttachmentViewProviderDelegate {
     var timelineContext: TimelineViewModel.Context? {
         (mentionDisplayHelper as? ComposerMentionDisplayHelper)?.timelineContext
     }
     
     func invalidateTextAttachmentsDisplay() { }
-}
-
-private struct CustomEmojiAttachmentView: View {
-    let urlString: String
-    let alt: String?
-    let lineHeight: CGFloat
-    let mediaProvider: MediaProviderProtocol?
-    
-    private var imageSize: CGFloat {
-        max(18, lineHeight)
-    }
-    
-    var body: some View {
-        Group {
-            if let mediaProvider,
-               let url = URL(string: urlString) {
-                LoadableImage(url: url,
-                              size: CGSize(width: imageSize, height: imageSize),
-                              allowsAnimation: true,
-                              mediaProvider: mediaProvider) { image in
-                    image.scaledToFit()
-                } placeholder: {
-                    fallback
-                }
-            } else {
-                fallback
-            }
-        }
-        .frame(width: imageSize, height: imageSize)
-    }
-    
-    private var fallback: some View {
-        Image(systemName: "photo")
-            .resizable()
-            .scaledToFit()
-            .foregroundColor(.compound.iconSecondary)
-            .padding(imageSize / 5)
-    }
 }

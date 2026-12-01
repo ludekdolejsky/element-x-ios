@@ -17,7 +17,7 @@ struct MessageComposer: View {
     @Binding var plainComposerText: NSAttributedString
     @Binding var presendCallback: (() -> Void)?
     @Binding var selectedRange: NSRange
-
+    
     let composerView: WysiwygComposerView
     let mode: ComposerMode
     let placeholder: String
@@ -119,7 +119,7 @@ struct MessageComposer: View {
                 }
             }
     }
-
+    
     private func handleKeyPress(_ key: UIKeyboardHIDUsage) {
         switch key {
         case .keyboardReturnOrEnter:
@@ -134,7 +134,7 @@ struct MessageComposer: View {
     }
 }
 
-private struct MessageComposerReplyHeader: View {
+struct MessageComposerReplyHeader: View {
     let replyDetails: TimelineItemReplyDetails
     let action: () -> Void
     
@@ -195,8 +195,9 @@ private struct MessageComposerHeaderLabelStyle: LabelStyle {
 // MARK: - Style
 
 extension View {
-    func messageComposerStyle(header: some View = EmptyView()) -> some View {
-        modifier(MessageComposerStyleModifier(header: header))
+    /// - Parameter contentIncludesPadding: Pass `true` for content that already insets itself within the composer shape.
+    func messageComposerStyle(header: some View = EmptyView(), contentIncludesPadding: Bool = false) -> some View {
+        modifier(MessageComposerStyleModifier(header: header, contentIncludesPadding: contentIncludesPadding))
     }
 }
 
@@ -204,8 +205,10 @@ private struct MessageComposerStyleModifier<Header: View>: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
     
     let header: Header
+    let contentIncludesPadding: Bool
     
     private let composerShape = RoundedRectangle(cornerRadius: 21, style: .circular)
+    private let horizontalPadding: CGFloat = Compound.supportsGlass ? 16 : 12
     
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
@@ -232,14 +235,15 @@ private struct MessageComposerStyleModifier<Header: View>: ViewModifier {
     }
     
     func mainContent(content: Content) -> some View {
-        VStack(alignment: .leading, spacing: -6) {
+        VStack(alignment: .leading, spacing: contentIncludesPadding ? 0 : -6) {
             header
+                .padding(.horizontal, horizontalPadding)
             
             content
                 .tint(.compound.iconAccentTertiary)
-                .padding(.vertical, Compound.supportsGlass ? 11 : 10)
+                .padding(.vertical, contentIncludesPadding ? 0 : (Compound.supportsGlass ? 11 : 10))
+                .padding(.horizontal, contentIncludesPadding ? 0 : horizontalPadding)
         }
-        .padding(.horizontal, Compound.supportsGlass ? 16 : 12)
         .clipShape(composerShape)
     }
 }

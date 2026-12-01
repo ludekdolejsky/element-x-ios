@@ -17,7 +17,7 @@ enum Target: String, ExpressibleByArgument, CaseIterable {
 struct BuildSDK: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "A tool to checkout and build MatrixRustSDK locally for development.")
     
-    /// Matches the released SDK package identity so transitive dependencies use the same local build.
+    /// The name of the symlink to the SDK, which must match the identity of the released package.
     static let symlinkName = "matrix-rust-components-swift"
     
     @Argument(help: "An optional argument to specify a branch of the SDK.")
@@ -119,6 +119,9 @@ struct BuildSDK: AsyncParsableCommand {
         try Zsh.run(command: "xcodegen")
     }
     
+    /// Symlink the SDK as `matrix-rust-components-swift`. SwiftPM derives a local package's
+    /// identity from its directory name, so the link is what allows the build to override the
+    /// released components in both this project and its dependencies (such as ElementCall).
     func makeSymlinkIfNeeded() throws {
         let symlinkURL = URL.projectDirectory.appendingPathComponent(Self.symlinkName)
         guard !FileManager.default.fileExists(atPath: symlinkURL.path) else { return }

@@ -258,6 +258,15 @@ struct AttributedStringBuilderTests {
     }
     
     @Test
+    func componentIDChangesWithFormatting() throws {
+        let plain = try #require(attributedStringBuilder.fromHTML("test test test"), "Could not build the attributed string")
+        let formatted = try #require(attributedStringBuilder.fromHTML("test <code>test</code> test"), "Could not build the attributed string")
+        
+        #expect(plain.string == formatted.string)
+        #expect(plain.formattedComponents.map(\.id) != formatted.formattedComponents.map(\.id))
+    }
+    
+    @Test
     func detailsWithoutSummary() throws {
         let htmlString = "<details><p>Content</p></details>"
         
@@ -668,40 +677,70 @@ struct AttributedStringBuilderTests {
         #expect(String(attributedString.characters) == "Hey [img: Smiley face]! How's work[img]?")
     }
     
-    @Test
-    func matrixCustomEmoticonImageTagsProduceAttachments() throws {
+    @Test("Custom emoticons are replaced with an image attachment, one per emoticon")
+    func emoticons() throws {
+        let htmlString = "Hey <img data-mx-emoticon src=\"mxc://example.org/wave\" alt=\":wave:\"><img data-mx-emoticon src=\"mxc://example.org/wave\" alt=\":wave:\">!"
+        
+        let attributedString = try #require(attributedStringBuilder.fromHTML(htmlString), "Could not build the attributed string")
+        
+        #expect(String(attributedString.characters) == "Hey \u{FFFC}\u{FFFC}!")
+        let emoticons = attributedString.runs.compactMap { $0.suppressedAttachment as? EmoticonTextAttachment }
+        #expect(emoticons.map(\.url) == [URL(string: "mxc://example.org/wave"), URL(string: "mxc://example.org/wave")])
+        #expect(emoticons.map(\.accessibilityLabel) == [":wave:", ":wave:"])
+    }
+    
+    @Test("Custom emoticons fall back to their alt text when attachments aren't supported")
+    func emoticonsPlain() throws {
+        let builder = AttributedStringBuilder(cacheKey: "plain", mentionBuilder: PlainMentionBuilder(), rendersEmoticonsAsImages: false)
+        let htmlString = "Hey <img data-mx-emoticon src=\"mxc://example.org/wave\" alt=\":wave:\">!"
+        
+        let attributedString = try #require(builder.fromHTML(htmlString), "Could not build the attributed string")
+        
+        #expect(String(attributedString.characters) == "Hey :wave:!")
+    }
+    
+    @Test("Emoticons that don't use an mxc:// URL are treated like any other image")
+    func emoticonsWithoutMXCURL() throws {
+        let htmlString = "Hey <img data-mx-emoticon src=\"https://example.org/wave.png\" alt=\":wave:\">!"
+        
+        let attributedString = try #require(attributedStringBuilder.fromHTML(htmlString), "Could not build the attributed string")
+        
+        #expect(String(attributedString.characters) == "Hey [img: :wave:]!")
+    }
+}
+
+extension AttributedStringBuilderTests {
+    @Test("Matrix emoticon markers use native attachments and preserve their accessibility text")
+    func matrixEmoticonMarkers() throws {
         let htmlString = """
         <img data-mx-emoticon src="mxc://example.org/one" alt="First" title="first" height="32" /> \
         <img data-mx-emoticon="" src="mxc://example.org/two" alt="Second" title="second" height="32" />
         """
         
         let attributedString = try #require(attributedStringBuilder.fromHTML(htmlString), "Could not build the attributed string")
-        let attachments = attributedString.runs.compactMap { $0.suppressedAttachment as? PillTextAttachment }
+        let attachments = attributedString.runs.compactMap { $0.suppressedAttachment as? EmoticonTextAttachment }
         
         #expect(attachments.count == 2)
-        #expect(attachments.map(\.pillData.type) == [
-            .customEmoji(urlString: "mxc://example.org/one", alt: "First", shortcode: "first"),
-            .customEmoji(urlString: "mxc://example.org/two", alt: "Second", shortcode: "second")
-        ])
+        #expect(attachments.map(\.url) == [URL(string: "mxc://example.org/one"), URL(string: "mxc://example.org/two")])
+        #expect(attachments.map(\.accessibilityLabel) == ["First", "Second"])
         #expect(!String(attributedString.characters).contains("[img:"))
     }
     
-    @Test
-    func sanitizedMatrixCustomEmoticonUsesPlainFallback() throws {
+    @Test("Sanitized Matrix emoticons are restored from the plain-text fallback")
+    func sanitizedMatrixEmoticon() throws {
         let htmlString = #"Look <img src="mxc://example.org/meatspin" alt="Meatspin" title="meatspin" height="32" /> now"#
         
         let attributedString = try #require(attributedStringBuilder.fromHTML(htmlString, customEmojiFallbackBody: "Look :meatspin: now"),
                                             "Could not build the attributed string")
-        let attachments = attributedString.runs.compactMap { $0.suppressedAttachment as? PillTextAttachment }
+        let attachments = attributedString.runs.compactMap { $0.suppressedAttachment as? EmoticonTextAttachment }
         
-        #expect(attachments.map(\.pillData.type) == [
-            .customEmoji(urlString: "mxc://example.org/meatspin", alt: "Meatspin", shortcode: "meatspin")
-        ])
+        #expect(attachments.map(\.url) == [URL(string: "mxc://example.org/meatspin")])
+        #expect(attachments.map(\.accessibilityLabel) == ["Meatspin"])
         #expect(!String(attributedString.characters).contains("[img:"))
     }
     
-    @Test
-    func sanitizedCustomEmoticonSupportsPunctuationAndFallbackCounts() throws {
+    @Test("Sanitized emoticon restoration respects punctuation and fallback counts")
+    func sanitizedEmoticonCounts() throws {
         let htmlString = """
         <img src="mxc://example.org/one" alt="First" title="party&amp;" height="32" /> \
         <img src="mxc://example.org/two" alt="Second" title="party&amp;" height="32" />
@@ -709,11 +748,10 @@ struct AttributedStringBuilderTests {
         
         let attributedString = try #require(attributedStringBuilder.fromHTML(htmlString, customEmojiFallbackBody: ":party&:"),
                                             "Could not build the attributed string")
-        let attachments = attributedString.runs.compactMap { $0.suppressedAttachment as? PillTextAttachment }
+        let attachments = attributedString.runs.compactMap { $0.suppressedAttachment as? EmoticonTextAttachment }
         
-        #expect(attachments.map(\.pillData.type) == [
-            .customEmoji(urlString: "mxc://example.org/one", alt: "First", shortcode: "party&")
-        ])
+        #expect(attachments.map(\.url) == [URL(string: "mxc://example.org/one")])
+        #expect(attachments.map(\.accessibilityLabel) == ["First"])
         #expect(String(attributedString.characters).contains("[img: Second]"))
     }
     
@@ -1238,8 +1276,8 @@ struct AttributedStringBuilderTests {
         #expect(Set(tableComponents.map(\.id)).count == 2)
     }
     
-    @Test
-    func repeatedPlainTextAroundTableHasUniqueComponentIDs() throws {
+    @Test("Repeated text around a table has distinct and stable component identities")
+    func repeatedTextAroundTable() throws {
         let htmlString = """
         <p>Same</p>
         <table><tr><td>Cell</td></tr></table>
@@ -1251,6 +1289,7 @@ struct AttributedStringBuilderTests {
         
         #expect(components.count == 3)
         #expect(Set(components.map(\.id)).count == 3)
+        #expect(components.map(\.id) == attributedString.formattedComponents.map(\.id))
     }
     
     @Test
