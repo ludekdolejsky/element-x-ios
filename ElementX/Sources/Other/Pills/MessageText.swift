@@ -76,6 +76,9 @@ struct MessageText: UIViewRepresentable {
     @Environment(\.openURL) private var openURLAction
     @Environment(\.timelineContext) private var viewModel
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.displayScale) private var displayScale
     
     /// Cache key for `sizeThatFits`. Keyed on the reserved trailing size as well as the proposed
     /// width to account for any changes on the send info label that happen after the first rendering.
@@ -92,6 +95,9 @@ struct MessageText: UIViewRepresentable {
         let attributedString: AttributedString
         let trailingReservedSize: CGSize
         let layoutDirection: LayoutDirection
+        let colorScheme: ColorScheme
+        let dynamicTypeSize: DynamicTypeSize
+        let displayScale: CGFloat
     }
     
     @State private var computedSizes = [SizeCacheKey: CGSize]()
@@ -108,7 +114,10 @@ struct MessageText: UIViewRepresentable {
     private var textInputs: TextInputs {
         TextInputs(attributedString: attributedString,
                    trailingReservedSize: trailingReservedSize,
-                   layoutDirection: layoutDirection)
+                   layoutDirection: layoutDirection,
+                   colorScheme: colorScheme,
+                   dynamicTypeSize: dynamicTypeSize,
+                   displayScale: displayScale)
     }
     
     private func makeAttributedText() -> NSAttributedString? {
@@ -117,6 +126,7 @@ struct MessageText: UIViewRepresentable {
         }
         
         let combined = NSMutableAttributedString(attributedString: baseText)
+        NitroMathRenderer.replaceMath(in: combined, dark: colorScheme == .dark, scale: displayScale)
         combined.applyParagraphWritingDirections()
         if trailingReservedSize.width > 0 {
             let attachment = TransparentTextAttachment()

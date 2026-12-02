@@ -13,6 +13,9 @@ struct FormattedBodyText: View {
     private let attributedString: AttributedString
     private let trailingReservedSize: CGSize
     private let boostFontSize: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+    @State private var contentWidth: CGFloat = 0
     
     private let defaultAttributesContainer: AttributeContainer = {
         var container = AttributeContainer()
@@ -34,7 +37,10 @@ struct FormattedBodyText: View {
             adjustedAttributedString[range].font = UIFont.systemFont(ofSize: 48.0)
         }
         
-        return adjustedAttributedString.formattedComponents
+        return NitroMathLayout.promotingWideInline(in: adjustedAttributedString,
+                                                   availableWidth: contentWidth - 8,
+                                                   dark: colorScheme == .dark,
+                                                   scale: displayScale).formattedComponents
     }
     
     init(attributedString: AttributedString,
@@ -58,6 +64,7 @@ struct FormattedBodyText: View {
     
     var body: some View {
         layout
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
             .tint(.compound.textLinkExternal)
             .accessibilityElement(children: containsDetails ? .contain : .ignore)
             .accessibilityLabel(Text(attributedString))
@@ -103,6 +110,14 @@ struct FormattedBodyText: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .timelineBubbleLayoutSize(.natural)
                     }
+                case .mathBlock:
+                    ScrollView(.horizontal) {
+                        MessageText(attributedString: component.attributedString)
+                            .fixedSize()
+                            .padding(4)
+                    }
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    .timelineBubbleLayoutSize(.natural)
                 case .details(let summary):
                     DetailsView(summary: summary, attributedString: component.attributedString)
                         .padding(.horizontal, 4)
@@ -128,7 +143,7 @@ struct FormattedBodyText: View {
                     CodeBlockView(attributedString: component.attributedString, mode: .layout)
                         .timelineBubbleLayoutSize(.bubbleWidth(mode: .layout))
                         .hidden()
-                case .table, .details, .plainText:
+                case .table, .details, .mathBlock, .plainText:
                     EmptyView()
                 }
             }
@@ -146,7 +161,7 @@ struct FormattedBodyText: View {
         let mode: TimelineBubbleLayout.Size.BubbleWidthMode
         
         var body: some View {
-            MessageText(attributedString: attributedString.mergingAttributes(blockquoteAttributes))
+            AnyView(FormattedBodyText(attributedString: NitroMathLayout.blockquoteContent(attributedString).mergingAttributes(blockquoteAttributes)))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: mode == .rendering ? .infinity : nil, alignment: .leading)
                 .padding(.leading, 12.0)
@@ -195,8 +210,7 @@ struct FormattedBodyText: View {
                 .buttonStyle(.plain)
                 
                 if isExpanded {
-                    MessageText(attributedString: attributedString)
-                        .fixedSize(horizontal: false, vertical: true)
+                    AnyView(FormattedBodyText(attributedString: NitroMathLayout.detailsContent(attributedString)))
                 }
             }
         }

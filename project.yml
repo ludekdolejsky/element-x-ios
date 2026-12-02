@@ -72,6 +72,9 @@ include:
 - path: Components/Variants/Nitro/nitro.yml
 
 packages:
+  iosMath:
+    url: https://github.com/kostub/iosMath
+    revision: b2b19a892c54c5fd2b6cd87ee60d3339d5587550
   # Element/Matrix dependencies
   MatrixRustSDK:
     # Upstream components baseline: 26.12.01

@@ -166,6 +166,8 @@ nonisolated extension AttributeScopes {
         // periphery:ignore - required to make NSAttributedString to AttributedString conversion even if not used directly
         let inlineCode: InlineCodeAttribute
         let table: TableAttribute
+        let math: MathAttribute
+        let mathBlock: MathBlockAttribute
         
         // periphery:ignore - required to make NSAttributedString to AttributedString conversion even if not used directly
         

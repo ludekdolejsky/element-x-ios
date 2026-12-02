@@ -14,6 +14,7 @@ nonisolated struct AttributedStringBuilderComponent: Hashable, Identifiable {
         case blockquote
         case codeBlock
         case table
+        case mathBlock
         case details(summary: String)
     }
     

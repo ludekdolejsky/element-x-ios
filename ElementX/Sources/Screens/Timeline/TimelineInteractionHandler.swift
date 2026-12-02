@@ -309,6 +309,10 @@ class TimelineInteractionHandler {
             htmlText = content.formattedBodyHTMLString
         case .emote(let content):
             text = "/me " + content.body
+            if NitroMathExpression.containsMath(content.formattedBodyHTMLString) {
+                actionsSubject.send(.displayErrorToast(UntranslatedL10n.screenRoomMathEditingUnsupportedIos))
+                return
+            }
         case .audio(let content):
             text = content.caption ?? ""
             htmlText = content.formattedCaptionHTMLString
@@ -333,6 +337,10 @@ class TimelineInteractionHandler {
             text = messageTimelineItem.body
         }
         
+        guard !NitroMathExpression.containsMath(htmlText) else {
+            actionsSubject.send(.displayErrorToast(UntranslatedL10n.screenRoomMathEditingUnsupportedIos))
+            return
+        }
         // Always update the mode first and then the text so that the composer has time to save the text draft
         actionsSubject.send(.composer(action: .setMode(mode: .edit(originalEventOrTransactionID: eventOrTransactionID, type: editType))))
         actionsSubject.send(.composer(action: .setText(plainText: text, htmlText: htmlText)))

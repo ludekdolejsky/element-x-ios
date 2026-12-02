@@ -129,6 +129,7 @@
 "screen_room_attachment_source_custom_emoji" = "Custom emoji";
 "screen_room_table_editing_unsupported_message_ios" = "Tables can’t be edited on iOS yet. Use Element Desktop to edit this message.";
 "screen_room_table_editing_unsupported_title_ios" = "Edit on Desktop";
+"screen_room_math_editing_unsupported_ios" = "Math messages can’t be edited on iOS yet. Use Element Desktop to edit this message.";
 "screen_developer_options_timeline_diagnostics_ios" = "Timeline diagnostics";
 "screen_developer_options_timeline_diagnostics_hint_ios" = "Shows a status overlay and records rendering state in bug report logs.";
 "action_copy_as_markdown_ios" = "Copy as Markdown";

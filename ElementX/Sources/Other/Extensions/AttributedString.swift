@@ -15,13 +15,34 @@ nonisolated extension AttributedString {
     }
     
     var formattedComponents: [AttributedStringBuilderComponent] {
+        runs[\.details].enumerated().flatMap { index, run -> [AttributedStringBuilderComponent] in
+            var section = AttributedString(self[run.1])
+            if let summary = run.0 {
+                if section.characters.last?.isNewline == true,
+                   let range = section.range(of: "\n", options: .backwards) {
+                    section.removeSubrange(range)
+                }
+                // Width-dependent promotion must not recreate the disclosure and reset its state.
+                var identity = section
+                identity[identity.startIndex..<identity.endIndex].mathBlock = nil
+                return [AttributedStringBuilderComponent(id: "details-\(index)-\(identity.hashValue)",
+                                                         attributedString: section,
+                                                         type: .details(summary: summary))]
+            }
+            return section.leafFormattedComponents.map {
+                AttributedStringBuilderComponent(id: "\(index)-\($0.id)", attributedString: $0.attributedString, type: $0.type)
+            }
+        }
+    }
+
+    private var leafFormattedComponents: [AttributedStringBuilderComponent] {
         var components = [AttributedStringBuilderComponent]()
-        for run in runs[\.blockquote, \.codeBlock, \.table, \.details] {
+        for run in runs[\.blockquote, \.codeBlock, \.table, \.details, \.mathBlock] {
             let isBlockquote = run.0 != nil
             let isCodeBlock = run.1 != nil
             let table = run.2
             let details = run.3
-            var attributedString = AttributedString(self[run.4])
+            var attributedString = AttributedString(self[run.5])
             
             if let table {
                 components.append(AttributedStringBuilderComponent(id: table.id.uuidString,
@@ -36,14 +57,16 @@ nonisolated extension AttributedString {
                 attributedString.removeSubrange(range)
             }
             
-            let componentType: AttributedStringBuilderComponent.ComponentType = switch (details, isBlockquote, isCodeBlock) {
-            case (.some(let summary), _, _):
+            let componentType: AttributedStringBuilderComponent.ComponentType = switch (details, isBlockquote, isCodeBlock, run.4 == true) {
+            case (.some(let summary), _, _, _):
                 .details(summary: summary)
-            case (_, true, _):
+            case (_, true, _, _):
                 .blockquote
-            case (_, false, true):
+            case (_, false, true, _):
                 .codeBlock
-            case (_, false, false):
+            case (_, false, false, true):
+                .mathBlock
+            case (_, false, false, false):
                 .plainText
             }
             

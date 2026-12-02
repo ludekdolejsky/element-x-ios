@@ -214,6 +214,26 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
             }
             
             let tag = childElement.tagName().lowercased()
+            if !preserveFormatting, ["span", "div"].contains(tag), childElement.hasAttr("data-mx-maths") {
+                let latex = (try? childElement.attr("data-mx-maths")) ?? ""
+                let fallback = (try? childElement.text()) ?? ""
+                let content = NSMutableAttributedString(string: fallback.isEmpty ? latex : fallback)
+                if let expression = NitroMathExpression(latex: latex, isBlock: tag == "div"), content.length > 0 {
+                    let range = NSRange(location: 0, length: content.length)
+                    content.addAttribute(.init(MathAttribute.name), value: expression, range: range)
+                    if expression.isBlock {
+                        content.addAttribute(.init(MathBlockAttribute.name), value: true, range: range)
+                    }
+                }
+                if tag == "div", result.length > 0, !result.string.hasSuffix("\n") {
+                    result.append(NSAttributedString(string: "\n"))
+                }
+                result.append(content)
+                if tag == "div" {
+                    result.append(NSAttributedString(string: "\n"))
+                }
+                continue
+            }
             var content = NSMutableAttributedString()
             var childIndex = 1
             
@@ -306,6 +326,8 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
                 content.removeAttribute(.MatrixEventOnRoomAlias, range: NSRange(location: 0, length: content.length))
                 content.removeAttribute(.MatrixAllUsersMention, range: NSRange(location: 0, length: content.length))
                 content.removeAttribute(.link, range: NSRange(location: 0, length: content.length))
+                content.removeAttribute(.init(MathAttribute.name), range: NSRange(location: 0, length: content.length))
+                content.removeAttribute(.init(MathBlockAttribute.name), range: NSRange(location: 0, length: content.length))
                 
             case "hr":
                 content = NSMutableAttributedString(string: "\n")
