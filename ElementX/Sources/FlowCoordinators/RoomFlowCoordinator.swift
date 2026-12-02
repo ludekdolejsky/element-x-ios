@@ -756,6 +756,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                     actionsSubject.send(.presentNitroReminders(roomID: roomID, roomName: roomName))
                 case .presentNitroRoomWidgets(let widgets, let initialWidgetID):
                     presentNitroRoomWidgets(widgets, initialWidgetID: initialWidgetID)
+                case .openSketchbook(let widgets, let attachment):
+                    presentNitroRoomWidgets(widgets, initialWidgetID: NitroRoomWidgetAttachmentBridge.widgetID, sketchImport: attachment)
                 case .navigateFromNitroRoomWidget(let url):
                     guard let route = AppRouteURLParser(appSettings: flowParameters.userSession.userSettings.app).route(from: url) else { return }
                     handleNitroRoomWidgetRoute(route)
@@ -828,7 +830,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     
     private func presentNitroRoomWidgets(_ widgets: [NitroRoomWidget],
                                          initialWidgetID: String? = nil,
-                                         restoring session: NitroRoomWidgetSession? = nil) {
+                                         restoring session: NitroRoomWidgetSession? = nil,
+                                         sketchImport: NitroSketchImport? = nil) {
         guard !widgets.isEmpty,
               let roomWidgetProxy = roomProxy as? NitroRoomWidgetRoomProxyProtocol,
               let roomScreenCoordinator else {
@@ -839,7 +842,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         roomScreenCoordinator.presentNitroRoomWidgets(widgets,
                                                       colorScheme: colorScheme,
                                                       initialWidgetID: initialWidgetID,
-                                                      restoring: session) { [roomWidgetProxy] in
+                                                      restoring: session, sketchImport: sketchImport) { [roomWidgetProxy] in
             roomWidgetProxy.nitroRoomWidgetDriver()
         }
     }
@@ -976,6 +979,10 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                                  sendHandle: sendHandle))
             case .presentNitroTaskCreate(let roomID):
                 presentNitroTaskCreate(roomID: roomID)
+            case .openSketchbook(let widgets, let attachment):
+                // Sketchbook belongs to the room, not the thread's navigation screen.
+                navigationStackCoordinator.popToRoot(animated: false)
+                presentNitroRoomWidgets(widgets, initialWidgetID: NitroRoomWidgetAttachmentBridge.widgetID, sketchImport: attachment)
             }
         }
         .store(in: &cancellables)
@@ -1269,7 +1276,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                                        title: title,
                                                                        shouldShowCaptionWarning: userSession.userSettings.app.shouldShowMediaCaptionWarning,
                                                                        galleryEnabled: userSession.userSettings.app.galleryEnabled,
-                                                                       mediaUploadingPreprocessor: MediaUploadingPreprocessor(userSettings: userSession.userSettings),
+                                                                       mediaUploadingPreprocessor: MediaUploadingPreprocessor(userSettings: userSession.userSettings,
+                                                                                                                             preservesSketchPNG: widgetAttachment != nil),
                                                                        mediaSender: timelineController,
                                                                        clientProxy: userSession.clientProxy,
                                                                        userIndicatorController: flowParameters.userIndicatorController)

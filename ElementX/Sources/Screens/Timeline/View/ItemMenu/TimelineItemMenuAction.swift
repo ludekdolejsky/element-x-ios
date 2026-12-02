@@ -84,6 +84,7 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
     case remindMe
     case transcribeAudio
     case transcribeAudioToThread
+    case openSketchbook
     
     var id: Self {
         self
@@ -101,7 +102,7 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
     /// Whether the item should cancel a reply/edit occurring in the composer.
     var switchToDefaultComposer: Bool {
         switch self {
-        case .reply, .edit, .addCaption, .editCaption, .editPoll, .transcribeAudio, .transcribeAudioToThread:
+        case .reply, .edit, .addCaption, .editCaption, .editPoll, .transcribeAudio, .transcribeAudioToThread, .openSketchbook:
             false
         default:
             true
@@ -218,6 +219,8 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
             Label(UntranslatedL10n.actionTranscribeAudioIos, icon: \.chat)
         case .transcribeAudioToThread:
             Label(UntranslatedL10n.actionTranscribeAudioToThreadIos, icon: \.threads)
+        case .openSketchbook:
+            Label(UntranslatedL10n.actionOpenSketchbookIos, icon: \.edit)
         }
     }
     

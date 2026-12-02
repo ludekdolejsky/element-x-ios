@@ -28,6 +28,7 @@ struct ThreadTimelineScreenCoordinatorParameters {
 }
 
 enum ThreadTimelineScreenCoordinatorAction {
+    case openSketchbook([NitroRoomWidget], NitroSketchImport)
     case presentReportContent(itemID: TimelineItemIdentifier, senderID: String)
     case presentMediaUploadPicker(mode: MediaPickerScreenMode, caption: NSAttributedString)
     case presentMediaUploadPreviewScreen(mediaURLs: [URL], caption: NSAttributedString)
@@ -113,6 +114,8 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
                 switch action {
                 case .displayEmojiPicker(let selectedEmojis, let continuation):
                     actionsSubject.send(.presentEmojiPicker(selectedEmojis: selectedEmojis, continuation: continuation))
+                case .openSketchbook(let widgets, let attachment):
+                    actionsSubject.send(.openSketchbook(widgets, attachment))
                 case .displayReportContent(let itemID, let senderID):
                     actionsSubject.send(.presentReportContent(itemID: itemID, senderID: senderID))
                 case .displayCameraPicker:

@@ -11,6 +11,8 @@ enum NitroRoomWidgetPanelLayout: Equatable {
     case strip
     case half
     case full
+
+    var revealingDrawing: Self { self == .strip ? .half : self }
 }
 
 struct NitroRoomWidgetSession: Equatable {

@@ -12,6 +12,7 @@ import OrderedCollections
 import SwiftUI
 
 enum TimelineViewModelAction {
+    case openSketchbook([NitroRoomWidget], NitroSketchImport)
     case displayEmojiPicker(selectedEmojis: Set<String>, continuation: EmojiPickerScreenContinuation)
     case displayReportContent(itemID: TimelineItemIdentifier, senderID: String)
     case displayCameraPicker

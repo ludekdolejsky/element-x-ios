@@ -605,6 +605,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             displayAlert(.audioTranscriptionConsent(request))
         case .showNitroTranscript(let info):
             state.bindings.nitroTranscriptInfo = info
+        case .openSketchbook(let widgets, let attachment):
+            actionsSubject.send(.openSketchbook(widgets, attachment))
         case .showNitroReminderCreate(let viewModel):
             state.bindings.nitroReminderCreateViewModel = viewModel
             nitroReminderCreateCancellable = viewModel.actionsPublisher

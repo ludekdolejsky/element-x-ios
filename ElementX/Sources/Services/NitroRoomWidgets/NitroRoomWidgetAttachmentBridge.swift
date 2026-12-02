@@ -70,10 +70,11 @@ final class NitroRoomWidgetAttachmentBridge {
             case "begin":
                 reset()
                 guard let id = payload["id"] as? String, UUID(uuidString: id) != nil,
-                      let count = payload["bytes"] as? Int, (1...6_291_456).contains(count),
+                      let count = payload["bytes"] as? Int, (1...NitroSketchLimits.attachmentBytes).contains(count),
                       let text = payload["caption"] as? String, text.count <= 8000 else { throw Failure.invalid }
                 let imageCount = payload["pngBytes"] as? Int ?? count
-                guard (1...4_194_304).contains(imageCount), imageCount <= count, count - imageCount <= 2_097_152 else { throw Failure.invalid }
+                guard (1...NitroSketchLimits.pngBytes).contains(imageCount), imageCount <= count,
+                      count - imageCount <= NitroSketchLimits.sceneBytes else { throw Failure.invalid }
                 transferID = id
                 expectedBytes = count
                 pngBytes = imageCount

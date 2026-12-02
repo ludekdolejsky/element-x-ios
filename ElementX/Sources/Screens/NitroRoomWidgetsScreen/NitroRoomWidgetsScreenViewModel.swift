@@ -40,6 +40,7 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
     private let attachmentBridge = NitroRoomWidgetAttachmentBridge()
     private let draftStore: NitroSketchDraftStore?
     private let roomID: String?
+    private var sketchImport: NitroSketchImport
     
     @CancellableTask private var startTask: Task<Void, Never>?
     @CancellableTask private var driverMessageTask: Task<Void, Never>?
@@ -53,7 +54,9 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
          initialWidgetID: String? = nil,
          colorScheme: ColorScheme,
          driverFactory: @escaping () -> NitroRoomWidgetDriverProtocol?,
-         draftStore: NitroSketchDraftStore? = nil, roomID: String? = nil) {
+         draftStore: NitroSketchDraftStore? = nil, roomID: String? = nil,
+         sketchImport: NitroSketchImport? = nil) {
+        self.sketchImport = sketchImport ?? NitroSketchImport()
         self.draftStore = draftStore
         self.roomID = roomID
         self.driverFactory = driverFactory
@@ -115,6 +118,15 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
         }
     }
     
+    func offerSketchImport(_ attachment: NitroSketchImport) -> Bool {
+        guard state.destination.widgetID == NitroRoomWidgetAttachmentBridge.widgetID,
+              let driverSessionID else { return false }
+        if case .error = state.destination { return false }
+        sketchImport = attachment
+        enqueueDriverMessage(#"{"type":"nitro-sketch-import-available"}"#, sessionID: driverSessionID)
+        return true
+    }
+
     func stop() {
         attachmentBridge.reset()
         finishReadinessPerformance(.cancelled)
@@ -188,6 +200,11 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
     
     private func handleWidgetMessage(_ message: String, documentID: NitroRoomWidgetDocumentID) {
         guard let driverSessionID else { return }
+        if state.destination.widgetID == NitroRoomWidgetAttachmentBridge.widgetID,
+           let reply = sketchImport.reply(to: message) {
+            enqueueDriverMessage(reply, sessionID: driverSessionID)
+            return
+        }
         if state.destination.widgetID == NitroRoomWidgetAttachmentBridge.widgetID,
            let draftStore, let roomID,
            let object = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any],

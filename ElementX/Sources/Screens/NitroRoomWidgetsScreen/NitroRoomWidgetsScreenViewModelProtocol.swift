@@ -12,4 +12,5 @@ protocol NitroRoomWidgetsScreenViewModelProtocol {
     var context: NitroRoomWidgetsScreenViewModel.Context { get }
     
     func stop()
+    func offerSketchImport(_ attachment: NitroSketchImport) -> Bool
 }

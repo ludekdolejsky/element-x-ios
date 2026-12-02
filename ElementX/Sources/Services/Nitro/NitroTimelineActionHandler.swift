@@ -27,6 +27,7 @@ final class NitroTimelineActionHandler {
     private var taskCreateTaskID: UUID?
     private var transcriptionTask: Task<Void, Never>?
     private var transcriptionTaskID: UUID?
+    @CancellableTask private var sketchImportTask: Task<Void, Never>?
     
     init(roomProxy: JoinedRoomProxyProtocol,
          timelineController: TimelineControllerProtocol,
@@ -52,6 +53,17 @@ final class NitroTimelineActionHandler {
         self.didFinishCurrentVoiceMessage = didFinishCurrentVoiceMessage
     }
     
+    func handleMenuAction(_ action: TimelineItemMenuAction, item: EventBasedTimelineItemProtocol) {
+        switch action {
+        case .addTask: presentTaskCreate(for: item)
+        case .remindMe: presentReminderCreate(for: item)
+        case .transcribeAudio, .transcribeAudioToThread:
+            transcribeTimelineAudio(itemID: item.id, sendToThread: action == .transcribeAudioToThread)
+        case .openSketchbook: openSketchbook(itemID: item.id)
+        default: break
+        }
+    }
+
     func presentReminderCreate(for item: EventBasedTimelineItemProtocol) {
         guard let eventID = item.id.eventID else {
             sendAction(.displayErrorToast(UntranslatedL10n.errorReminderRequestFailedIos))
@@ -138,6 +150,38 @@ final class NitroTimelineActionHandler {
         }
     }
     
+    func openSketchbook(itemID: TimelineItemIdentifier) {
+        sketchImportTask = Task { [weak self] in
+            guard let self else { return }
+            let widgets = (roomProxy as? NitroRoomWidgetRoomProxyProtocol)?.nitroRoomWidgetsPublisher.value ?? []
+            guard widgets.contains(where: { $0.id == NitroRoomWidgetAttachmentBridge.widgetID }),
+                  let item = timelineController.timelineItems.firstUsingStableID(itemID) as? EventBasedMessageTimelineItemProtocol,
+                  let attachment = NitroSketchImport.attachment(for: item) else {
+                sendAction(.displayErrorToast(UntranslatedL10n.errorOpenSketchbookIos))
+                return
+            }
+            let indicatorID = UUID().uuidString
+            userIndicatorController.submitIndicator(.init(id: indicatorID, type: .toast,
+                                                          title: UntranslatedL10n.commonLoadingDrawingIos, persistent: true))
+            defer { userIndicatorController.retractIndicatorWithId(indicatorID) }
+            guard case let .success(handle) = await userSession.mediaProvider.loadFileFromSource(attachment.source, filename: attachment.filename),
+                  let url = handle.url, !Task.isCancelled else {
+                if !Task.isCancelled { sendAction(.displayErrorToast(UntranslatedL10n.errorOpenSketchbookIos)) }
+                return
+            }
+            do {
+                guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= NitroSketchLimits.sceneBytes else {
+                    throw CocoaError(.fileReadTooLarge)
+                }
+                let drawing = try NitroSketchImport(data: Data(contentsOf: url))
+                guard !Task.isCancelled else { return }
+                sendAction(.openSketchbook(widgets, drawing))
+            } catch {
+                if !Task.isCancelled { sendAction(.displayErrorToast(UntranslatedL10n.errorOpenSketchbookIos)) }
+            }
+        }
+    }
+
     func transcribeCurrentVoiceMessage() {
         guard canStartAudioTranscription else {
             sendAction(.requestNitroAudioTranscriptionConsent(.currentVoiceMessage))
@@ -175,6 +219,7 @@ final class NitroTimelineActionHandler {
     }
     
     func cancelAll() {
+        sketchImportTask = nil
         reminderTaskID = nil
         reminderTask?.cancel()
         reminderTask = nil

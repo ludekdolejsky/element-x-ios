@@ -116,6 +116,8 @@ private nonisolated struct VideoProcessingInfo {
 
 nonisolated struct MediaUploadingPreprocessor {
     let userSettings: UserSettings
+    // Sketchbook PNGs contain editable objects that image optimization would discard.
+    var preservesSketchPNG = false
     
     nonisolated enum Constants {
         static let maximumThumbnailSize = CGSize(width: 800, height: 600)
@@ -260,7 +262,7 @@ nonisolated struct MediaUploadingPreprocessor {
         var url = url
         do {
             var mimeType = mimeType
-            if userSettings.app.optimizeMediaUploads, !type.conforms(to: .gif) {
+            if userSettings.app.optimizeMediaUploads, !type.conforms(to: .gif), !preservesSketchPNG {
                 // Resizing writes a new image without any metadata, so there's no location left to strip.
                 let outputType = type.conforms(to: .png) ? UTType.png : .jpeg
                 mimeType = outputType.preferredMIMEType ?? "application/octet-stream"

@@ -49,6 +49,7 @@ enum RoomScreenCoordinatorAction {
     case presentNitroTasks(roomID: String, roomName: String)
     case presentNitroReminders(roomID: String, roomName: String)
     case presentNitroRoomWidgets([NitroRoomWidget], initialWidgetID: String?)
+    case openSketchbook([NitroRoomWidget], NitroSketchImport)
     case navigateFromNitroRoomWidget(URL)
     case presentNitroWidgetAttachment(NitroRoomWidgetAttachmentPreview)
     case presentNitroTaskCreate(roomID: String)
@@ -135,6 +136,8 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                 switch action {
                 case .displayEmojiPicker(let selectedEmojis, let continuation):
                     actionsSubject.send(.presentEmojiPicker(selectedEmojis: selectedEmojis, continuation: continuation))
+                case .openSketchbook(let widgets, let attachment):
+                    actionsSubject.send(.openSketchbook(widgets, attachment))
                 case .displayReportContent(let itemID, let senderID):
                     actionsSubject.send(.presentReportContent(itemID: itemID, senderID: senderID))
                 case .displayCameraPicker:
@@ -269,8 +272,16 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                                  colorScheme: ColorScheme,
                                  initialWidgetID: String? = nil,
                                  restoring session: NitroRoomWidgetSession? = nil,
+                                 sketchImport: NitroSketchImport? = nil,
                                  driverFactory: @escaping () -> NitroRoomWidgetDriverProtocol?) {
         guard !widgets.isEmpty else { return }
+        if let sketchImport, let coordinator = nitroRoomWidgetsCoordinator,
+           coordinator.offerSketchImport(sketchImport) {
+            let layout = nitroRoomWidgetPanelController.layout.revealingDrawing
+            nitroRoomWidgetPanelController.setLayout(layout)
+            nitroRoomWidgetSessionStore.setSession(.init(widgetID: NitroRoomWidgetAttachmentBridge.widgetID, layout: layout), for: roomID)
+            return
+        }
         
         if nitroRoomWidgetPanelController.isPresented {
             nitroRoomWidgetSessionStore.setPreferredLayout(nitroRoomWidgetPanelController.layout, for: roomID)
@@ -280,7 +291,8 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                                                                               initialWidgetID: session?.widgetID ?? initialWidgetID,
                                                                               colorScheme: colorScheme,
                                                                               driverFactory: driverFactory,
-                                                                              draftStore: sketchDraftStore, roomID: roomID))
+                                                                              draftStore: sketchDraftStore, roomID: roomID,
+                                                                              sketchImport: sketchImport))
         nitroRoomWidgetsCoordinator = coordinator
         nitroRoomWidgetCancellable = coordinator.actionsPublisher
             .sink { [weak self] action in
@@ -296,7 +308,8 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                 }
             }
         coordinator.start()
-        let layout = session?.layout ?? nitroRoomWidgetSessionStore.preferredLayout(for: roomID) ?? .full
+        let preferredLayout = session?.layout ?? nitroRoomWidgetSessionStore.preferredLayout(for: roomID) ?? .full
+        let layout = sketchImport == nil ? preferredLayout : preferredLayout.revealingDrawing
         nitroRoomWidgetPanelController.present(context: coordinator.context, layout: layout)
         nitroRoomWidgetSessionStore.setSession(.init(widgetID: coordinator.context.viewState.destination.widgetID,
                                                      layout: layout),

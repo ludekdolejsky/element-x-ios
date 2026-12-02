@@ -34,6 +34,7 @@ enum TimelineInteractionHandlerAction {
     case showNitroTranscript(NitroTranscriptInfo)
     case showNitroReminderCreate(NitroReminderCreateScreenViewModel)
     case showNitroTaskCreate(NitroTaskCreateScreenViewModel)
+    case openSketchbook([NitroRoomWidget], NitroSketchImport)
 }
 
 /// The interaction handler groups logic for dealing with various actions the user can take on a timeline's
@@ -257,15 +258,11 @@ class TimelineInteractionHandler {
             actionsSubject.send(.viewInRoomTimeline(eventID: eventID))
         case .downloadMedia:
             break // Handled by the media preview screen.
-        case .addTask:
-            nitroActionHandler?.presentTaskCreate(for: eventTimelineItem)
-        case .remindMe:
-            nitroActionHandler?.presentReminderCreate(for: eventTimelineItem)
+        case .addTask, .remindMe, .transcribeAudio, .transcribeAudioToThread, .openSketchbook:
+            nitroActionHandler?.handleMenuAction(action, item: eventTimelineItem)
         case .translate:
             guard let messageTimelineItem = timelineItem as? EventBasedMessageTimelineItemProtocol else { return }
             actionsSubject.send(.showTranslation(text: messageTimelineItem.body))
-        case .transcribeAudio, .transcribeAudioToThread:
-            nitroActionHandler?.transcribeTimelineAudio(itemID: itemID, sendToThread: action == .transcribeAudioToThread)
         }
         
         if action.switchToDefaultComposer {

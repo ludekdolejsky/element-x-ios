@@ -66,6 +66,11 @@ struct TimelineItemMenuActionProvider {
         }
         
         actions.append(contentsOf: audioTranscriptionActions(for: item))
+        if NitroConfiguration.isEnabled,
+           let message = item as? EventBasedMessageTimelineItemProtocol,
+           NitroSketchImport.attachment(for: message) != nil {
+            actions.append(.openSketchbook)
+        }
         
         if item.isEditable, canCurrentUserSendMessage {
             if item.supportsMediaCaption {

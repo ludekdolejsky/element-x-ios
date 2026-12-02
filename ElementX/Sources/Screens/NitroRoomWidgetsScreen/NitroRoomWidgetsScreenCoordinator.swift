@@ -15,6 +15,7 @@ struct NitroRoomWidgetsScreenCoordinatorParameters {
     let driverFactory: () -> NitroRoomWidgetDriverProtocol?
     var draftStore: NitroSketchDraftStore?
     var roomID: String?
+    var sketchImport: NitroSketchImport?
 }
 
 enum NitroRoomWidgetsScreenCoordinatorAction: CustomStringConvertible {
@@ -49,7 +50,8 @@ final class NitroRoomWidgetsScreenCoordinator: CoordinatorProtocol {
                                                     initialWidgetID: parameters.initialWidgetID,
                                                     colorScheme: parameters.colorScheme,
                                                     driverFactory: parameters.driverFactory,
-                                                    draftStore: parameters.draftStore, roomID: parameters.roomID)
+                                                    draftStore: parameters.draftStore, roomID: parameters.roomID,
+                                                    sketchImport: parameters.sketchImport)
     }
     
     func start() {
@@ -69,6 +71,10 @@ final class NitroRoomWidgetsScreenCoordinator: CoordinatorProtocol {
     
     func stop() {
         viewModel.stop()
+    }
+
+    func offerSketchImport(_ attachment: NitroSketchImport) -> Bool {
+        viewModel.offerSketchImport(attachment)
     }
     
     func toPresentable() -> AnyView {

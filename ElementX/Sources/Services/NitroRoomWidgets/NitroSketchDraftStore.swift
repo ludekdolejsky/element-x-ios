@@ -25,14 +25,14 @@ actor NitroSketchDraftStore {
         guard FileManager.default.fileExists(atPath: url.path) else { return "" }
         let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
         let plaintext = try AES.GCM.open(box, using: key, authenticating: Data(roomID.utf8))
-        guard plaintext.count <= 2_097_152, let text = String(data: plaintext, encoding: .utf8) else { throw Failure.invalid }
+        guard plaintext.count <= NitroSketchLimits.sceneBytes, let text = String(data: plaintext, encoding: .utf8) else { throw Failure.invalid }
         return text
     }
 
     func save(_ scene: String, roomID: String) throws {
         let data = Data(scene.utf8)
         guard FileManager.default.fileExists(atPath: directory.deletingLastPathComponent().path),
-              data.count <= 2_097_152,
+              data.count <= NitroSketchLimits.sceneBytes,
               let document = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               document["type"] as? String == "excalidraw",
               let elements = document["elements"] as? [[String: Any]], elements.count <= 5000 else { throw Failure.invalid }
@@ -43,7 +43,7 @@ actor NitroSketchDraftStore {
     }
 
     func handle(_ message: String, roomID: String) -> String? {
-        guard message.utf8.count <= 3_000_000,
+        guard message.utf8.count <= NitroSketchLimits.draftMessageBytes,
               var envelope = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any],
               envelope["action"] as? String == Self.action,
               envelope["api"] as? String == "fromWidget", envelope["response"] == nil,

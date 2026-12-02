@@ -160,3 +160,6 @@
 "a11y_nitro_room_widget_half_ios" = "Half screen";
 "a11y_nitro_room_widget_full_ios" = "Full screen";
 "a11y_nitro_room_widget_layout_ios" = "Widget size";
+"action_open_sketchbook_ios" = "Open in Sketchbook";
+"common_loading_drawing_ios" = "Loading drawing…";
+"error_open_sketchbook_ios" = "Could not open this drawing. Check that the room has Sketchbook and the attachment contains an editable drawing.";
