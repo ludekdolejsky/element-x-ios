@@ -316,6 +316,18 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                                                for: roomID)
     }
     
+    func applySketchAfterSend(_ action: NitroRoomWidgetAttachmentBridge.AfterSend) {
+        guard nitroRoomWidgetsCoordinator?.context.viewState.destination.widgetID == NitroRoomWidgetAttachmentBridge.widgetID,
+              nitroRoomWidgetPanelController.isPresented else { return }
+        switch action {
+        case .keep: break
+        case .close: dismissNitroRoomWidgets()
+        case .half:
+            nitroRoomWidgetPanelController.setLayout(.half)
+            nitroRoomWidgetSessionStore.setSession(.init(widgetID: NitroRoomWidgetAttachmentBridge.widgetID, layout: .half), for: roomID)
+        }
+    }
+
     func clearMessageSelection() {
         timelineViewModel.clearMessageSelection()
     }

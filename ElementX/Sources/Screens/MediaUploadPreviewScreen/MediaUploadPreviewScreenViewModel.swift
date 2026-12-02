@@ -23,6 +23,7 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
     private var processingTask: Task<Result<[MediaInfo], MediaUploadingPreprocessorError>, Never>
     private let clientProxy: ClientProxyProtocol
     private let galleryEnabled: Bool
+    private let onSent: (() -> Void)?
     
     private var actionsSubject: PassthroughSubject<MediaUploadPreviewScreenViewModelAction, Never> = .init()
     
@@ -38,13 +39,15 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
          mediaUploadingPreprocessor: MediaUploadingPreprocessor,
          mediaSender: MediaSenderProtocol,
          clientProxy: ClientProxyProtocol,
-         userIndicatorController: UserIndicatorControllerProtocol) {
+         userIndicatorController: UserIndicatorControllerProtocol,
+         onSent: (() -> Void)? = nil) {
         self.mediaURLs = mediaURLs
         self.mediaUploadingPreprocessor = mediaUploadingPreprocessor
         self.mediaSender = mediaSender
         self.clientProxy = clientProxy
         self.userIndicatorController = userIndicatorController
         self.galleryEnabled = galleryEnabled
+        self.onSent = onSent
         
         // Start processing the media whilst the user is reviewing it/adding a caption.
         processingTask = Self.processMedia(at: mediaURLs, preprocessor: mediaUploadingPreprocessor, clientProxy: clientProxy)
@@ -80,7 +83,7 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
                         MXLog.error("Failed sending \(mediaInfos.count - sentCount) of \(mediaInfos.count) files.")
                         showError(label: L10n.screenMediaUploadPreviewErrorFailedSending)
                     case .success:
-                        break
+                        onSent?()
                     case .failure(let error):
                         MXLog.error("Failed sending media with error: \(error)")
                         showError(label: L10n.screenMediaUploadPreviewErrorFailedSending)

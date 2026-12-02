@@ -17,6 +17,7 @@ final class NitroRoomWidgetAttachmentBridge {
     private var pngBytes = 0
     private var bytes = Data()
     private var caption = ""
+    private var afterSend: AfterSend = .keep
     private var nextIndex = 0
     private var started = Date.distantPast
 
@@ -24,6 +25,13 @@ final class NitroRoomWidgetAttachmentBridge {
         let png: Data
         let caption: String
         var scene: Data?
+        var afterSend: AfterSend = .keep
+    }
+
+    enum AfterSend: String {
+        case half
+        case close
+        case keep
     }
 
     struct Reply {
@@ -43,6 +51,7 @@ final class NitroRoomWidgetAttachmentBridge {
         transferID = nil
         bytes = Data()
         caption = ""
+        afterSend = .keep
         expectedBytes = 0
         pngBytes = 0
         nextIndex = 0
@@ -79,6 +88,7 @@ final class NitroRoomWidgetAttachmentBridge {
                 expectedBytes = count
                 pngBytes = imageCount
                 caption = text
+                afterSend = try postSendAction(payload)
                 started = now
             case "chunk":
                 guard transferID != nil, payload["id"] as? String == transferID,
@@ -100,7 +110,7 @@ final class NitroRoomWidgetAttachmentBridge {
                       let height = properties[kCGImagePropertyPixelHeight] as? Int,
                       (1...2048).contains(width), (1...2048).contains(height),
                       CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else { throw Failure.invalid }
-                attachment = Attachment(png: Data(image), caption: caption, scene: scene)
+                attachment = Attachment(png: Data(image), caption: caption, scene: scene, afterSend: afterSend)
                 reset()
                 status = "prepared"
             default:
@@ -117,6 +127,12 @@ final class NitroRoomWidgetAttachmentBridge {
         guard let response = try? JSONSerialization.data(withJSONObject: envelope),
               let text = String(data: response, encoding: .utf8) else { return nil }
         return Reply(message: text, attachment: attachment)
+    }
+
+    private func postSendAction(_ payload: [String: Any]) throws -> AfterSend {
+        guard let value = payload["afterSend"] else { return .keep }
+        guard let raw = value as? String, let action = AfterSend(rawValue: raw) else { throw Failure.invalid }
+        return action
     }
 
     private func validateScene(_ scene: Data?) throws {

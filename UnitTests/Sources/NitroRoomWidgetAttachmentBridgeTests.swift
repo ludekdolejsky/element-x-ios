@@ -10,6 +10,24 @@ import SwiftUI
 import Testing
 
 struct NitroRoomWidgetAttachmentBridgeTests {
+    @Test("The selected post-send layout survives the transfer", arguments: ["half", "close", "keep"])
+    func afterSend(value: String) throws {
+        let bridge = NitroRoomWidgetAttachmentBridge()
+        let id = UUID().uuidString
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { _ in }
+        #expect(try status(bridge.receive(message(["phase": "begin", "id": id, "bytes": png.count, "caption": "", "afterSend": value]))) == "accepted")
+        _ = try bridge.receive(message(["phase": "chunk", "id": id, "index": 0, "base64": png.base64EncodedString()]))
+        let reply = try #require(bridge.receive(message(["phase": "finish", "id": id])))
+        #expect(reply.attachment?.afterSend.rawValue == value)
+        #expect(reply.attachment?.png == png)
+    }
+
+    @Test("Invalid layout requests are rejected rather than performing native actions")
+    func invalidAfterSend() throws {
+        let bridge = NitroRoomWidgetAttachmentBridge()
+        #expect(try status(bridge.receive(message(["phase": "begin", "id": UUID().uuidString, "bytes": 1,
+                                                  "caption": "", "afterSend": "other-room"]))) == "rejected")
+    }
     @Test("The PNG and editable source are validated and delivered together")
     func editableSource() throws {
         let bridge = NitroRoomWidgetAttachmentBridge()
@@ -35,6 +53,7 @@ struct NitroRoomWidgetAttachmentBridgeTests {
         let reply = try #require(bridge.receive(message(["phase": "finish", "id": id])))
         #expect(reply.attachment?.png == png)
         #expect(reply.attachment?.caption == "Question")
+        #expect(reply.attachment?.afterSend == .keep)
         #expect(try status(bridge.receive(message(["phase": "finish", "id": id]))) == "rejected")
     }
 

@@ -12,6 +12,7 @@ final class NitroRoomWidgetAttachmentPreview: CustomStringConvertible {
     let url: URL
     let mediaURLs: [URL]
     let caption: String
+    let afterSend: NitroRoomWidgetAttachmentBridge.AfterSend
     private let directory: URL
     private var completion: ((Bool) -> Void)?
     var description: String {
@@ -26,6 +27,7 @@ final class NitroRoomWidgetAttachmentPreview: CustomStringConvertible {
         let sceneURL = directory.appendingPathComponent("sketch.excalidraw")
         mediaURLs = attachment.scene == nil ? [url] : [url, sceneURL]
         caption = attachment.caption
+        afterSend = attachment.afterSend
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         do {
             try attachment.png.write(to: url, options: [.atomic, .completeFileProtection])

@@ -20,6 +20,7 @@ struct MediaUploadPreviewScreenCoordinatorParameters {
     let mediaSender: MediaSenderProtocol
     let clientProxy: ClientProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
+    var onSent: (() -> Void)?
 }
 
 enum MediaUploadPreviewScreenCoordinatorAction {
@@ -44,7 +45,8 @@ final class MediaUploadPreviewScreenCoordinator: CoordinatorProtocol {
                                                       mediaUploadingPreprocessor: parameters.mediaUploadingPreprocessor,
                                                       mediaSender: parameters.mediaSender,
                                                       clientProxy: parameters.clientProxy,
-                                                      userIndicatorController: parameters.userIndicatorController)
+                                                      userIndicatorController: parameters.userIndicatorController,
+                                                      onSent: parameters.onSent)
     }
     
     func start() {

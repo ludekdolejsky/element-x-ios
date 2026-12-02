@@ -1271,6 +1271,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             nil
         }
         
+        let sketchRoomCoordinator = widgetAttachment == nil ? nil : roomScreenCoordinator
         let parameters = MediaUploadPreviewScreenCoordinatorParameters(mediaURLs: mediaURLs,
                                                                        caption: caption,
                                                                        title: title,
@@ -1280,7 +1281,10 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                                                                                              preservesSketchPNG: widgetAttachment != nil),
                                                                        mediaSender: timelineController,
                                                                        clientProxy: userSession.clientProxy,
-                                                                       userIndicatorController: flowParameters.userIndicatorController)
+                                                                       userIndicatorController: flowParameters.userIndicatorController) { [weak sketchRoomCoordinator, weak widgetAttachment] in
+            guard let widgetAttachment else { return }
+            sketchRoomCoordinator?.applySketchAfterSend(widgetAttachment.afterSend)
+        }
         
         let mediaUploadPreviewScreenCoordinator = MediaUploadPreviewScreenCoordinator(parameters: parameters)
         

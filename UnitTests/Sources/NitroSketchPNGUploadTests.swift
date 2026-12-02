@@ -35,6 +35,11 @@ final class NitroSketchPNGUploadTests {
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let output = try Data(contentsOf: url)
         #expect((output == original) == preservesSketchPNG)
+        if preservesSketchPNG {
+            _ = try NitroSketchImport(data: output)
+        } else {
+            #expect(throws: (any Error).self) { try NitroSketchImport(data: output) }
+        }
         #expect(UIImage(contentsOfFile: thumbnail.path) != nil)
         #expect(try Data(contentsOf: input) == original)
     }

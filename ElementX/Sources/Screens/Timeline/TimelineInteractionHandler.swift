@@ -728,12 +728,14 @@ class TimelineInteractionHandler {
             return .displayLiveLocation(sender: item.sender, initialLiveLocationShare: initialLiveLocationShare)
         // Galleries are included so that their attachments can be browsed as individual media.
         case let item as ImageRoomTimelineItem:
+            if await openTappedDrawing(item.id) { return .none }
             return await mediaPreviewAction(for: item, messageTypes: [.image, .video, .gallery])
         case let item as VideoRoomTimelineItem:
             return await mediaPreviewAction(for: item, messageTypes: [.image, .video, .gallery])
         case let item as AudioRoomTimelineItem:
             return await mediaPreviewAction(for: item, messageTypes: [.audio, .file, .gallery])
         case let item as FileRoomTimelineItem:
+            if await openTappedDrawing(item.id) { return .none }
             return await mediaPreviewAction(for: item, messageTypes: [.audio, .file, .gallery])
         case let item as GalleryRoomTimelineItem:
             // Only galleries are needed as the preview is scoped to the attachments of the tapped one.
@@ -744,6 +746,15 @@ class TimelineInteractionHandler {
     }
     
     // MARK: - Private
+
+    private func openTappedDrawing(_ itemID: TimelineItemIdentifier) async -> Bool {
+        switch timelineController.timelineKind {
+        case .live, .detached, .thread:
+            return await nitroActionHandler?.openSketchbookIfAvailable(itemID: itemID) == true
+        case .pinned, .media:
+            return false
+        }
+    }
     
     private func buildReplyInfo(for item: EventBasedTimelineItemProtocol) -> ReplyInfo {
         switch item {
