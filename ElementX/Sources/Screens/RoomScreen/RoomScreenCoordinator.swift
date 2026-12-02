@@ -50,6 +50,7 @@ enum RoomScreenCoordinatorAction {
     case presentNitroReminders(roomID: String, roomName: String)
     case presentNitroRoomWidgets([NitroRoomWidget], initialWidgetID: String?)
     case navigateFromNitroRoomWidget(URL)
+    case presentNitroWidgetAttachment(NitroRoomWidgetAttachmentPreview)
     case presentNitroTaskCreate(roomID: String)
     case presentThread(threadRootEventID: String, focussedEventID: String?)
     case presentRoom(roomID: String, via: [String])
@@ -62,6 +63,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     private let userSettings: UserSettings
     private let roomID: String
     private let userID: String
+    private let sketchDraftStore: NitroSketchDraftStore?
     private let nitroRoomWidgetSessionStore: NitroRoomWidgetSessionStoreProtocol
     
     private var cancellables = Set<AnyCancellable>()
@@ -79,6 +81,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         userSettings = parameters.userSession.userSettings
         roomID = parameters.roomProxy.id
         userID = parameters.userSession.clientProxy.userID
+        sketchDraftStore = (parameters.userSession.clientProxy as? NitroClientProxyProtocol)?.nitroSketchDraftStore
         nitroRoomWidgetSessionStore = parameters.nitroRoomWidgetSessionStore
         
         var selectedPinnedEventID: String?
@@ -276,7 +279,8 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         let coordinator = NitroRoomWidgetsScreenCoordinator(parameters: .init(widgets: widgets,
                                                                               initialWidgetID: session?.widgetID ?? initialWidgetID,
                                                                               colorScheme: colorScheme,
-                                                                              driverFactory: driverFactory))
+                                                                              driverFactory: driverFactory,
+                                                                              draftStore: sketchDraftStore, roomID: roomID))
         nitroRoomWidgetsCoordinator = coordinator
         nitroRoomWidgetCancellable = coordinator.actionsPublisher
             .sink { [weak self] action in
@@ -287,6 +291,8 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                 case .navigate(let url):
                     suspendNitroRoomWidgets()
                     actionsSubject.send(.navigateFromNitroRoomWidget(url))
+                case .attachment(let preview):
+                    actionsSubject.send(.presentNitroWidgetAttachment(preview))
                 }
             }
         coordinator.start()

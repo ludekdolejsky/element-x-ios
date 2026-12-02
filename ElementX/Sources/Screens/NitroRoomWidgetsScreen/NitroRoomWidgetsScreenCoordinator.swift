@@ -13,11 +13,22 @@ struct NitroRoomWidgetsScreenCoordinatorParameters {
     let initialWidgetID: String?
     let colorScheme: ColorScheme
     let driverFactory: () -> NitroRoomWidgetDriverProtocol?
+    var draftStore: NitroSketchDraftStore?
+    var roomID: String?
 }
 
-enum NitroRoomWidgetsScreenCoordinatorAction {
+enum NitroRoomWidgetsScreenCoordinatorAction: CustomStringConvertible {
     case dismiss
     case navigate(URL)
+    case attachment(NitroRoomWidgetAttachmentPreview)
+
+    var description: String {
+        switch self {
+        case .dismiss: "dismiss"
+        case .navigate: "navigate"
+        case .attachment: "attachment"
+        }
+    }
 }
 
 final class NitroRoomWidgetsScreenCoordinator: CoordinatorProtocol {
@@ -37,7 +48,8 @@ final class NitroRoomWidgetsScreenCoordinator: CoordinatorProtocol {
         viewModel = NitroRoomWidgetsScreenViewModel(widgets: parameters.widgets,
                                                     initialWidgetID: parameters.initialWidgetID,
                                                     colorScheme: parameters.colorScheme,
-                                                    driverFactory: parameters.driverFactory)
+                                                    driverFactory: parameters.driverFactory,
+                                                    draftStore: parameters.draftStore, roomID: parameters.roomID)
     }
     
     func start() {
@@ -48,6 +60,8 @@ final class NitroRoomWidgetsScreenCoordinator: CoordinatorProtocol {
                     self?.actionsSubject.send(.dismiss)
                 case .navigate(let url):
                     self?.actionsSubject.send(.navigate(url))
+                case .attachment(let attachment):
+                    self?.actionsSubject.send(.attachment(attachment))
                 }
             }
             .store(in: &cancellables)

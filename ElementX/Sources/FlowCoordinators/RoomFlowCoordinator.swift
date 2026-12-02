@@ -556,7 +556,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                     fatalError("Missing required TimelineController")
                 }
                 
-                presentMediaUploadPreviewScreen(for: mediaURLs, caption: caption, timelineController: timelineController, animated: animated)
+                presentMediaUploadPreviewScreen(for: mediaURLs, caption: caption, timelineController: timelineController, animated: animated,
+                                                widgetAttachment: (context.userInfo as? EventUserInfo)?.widgetAttachment)
                 
             case (_, .presentInviteUsersScreen(let flow), .inviteUsersScreen):
                 presentInviteUsersScreen(flow: flow)
@@ -718,6 +719,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 case .presentMediaUploadPreviewScreen(let url, let caption):
                     stateMachine.tryEvent(.presentMediaUploadPreview(mediaURLs: url, caption: caption),
                                           userInfo: EventUserInfo(animated: animated, timelineController: timelineController))
+                case .presentNitroWidgetAttachment(let preview):
+                    presentWidgetAttachment(preview, timelineController: timelineController, animated: animated)
                 case .presentEmojiPicker(let selectedEmojis, let continuation):
                     stateMachine.tryEvent(.presentEmojiPicker(selectedEmojis: selectedEmojis),
                                           userInfo: EventUserInfo(animated: animated, emojiPickerContinuation: continuation))
@@ -1236,10 +1239,25 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    private func presentWidgetAttachment(_ preview: NitroRoomWidgetAttachmentPreview,
+                                         timelineController: TimelineControllerProtocol,
+                                         animated: Bool) {
+        guard case .room = stateMachine.state else {
+            preview.complete(opened: false)
+            return
+        }
+        let accepted = stateMachine.tryEvent(.presentMediaUploadPreview(mediaURLs: preview.mediaURLs, caption: NSAttributedString(string: preview.caption)),
+                                             userInfo: EventUserInfo(animated: animated, timelineController: timelineController, widgetAttachment: preview))
+        if !accepted {
+            preview.complete(opened: false)
+        }
+    }
+
     private func presentMediaUploadPreviewScreen(for mediaURLs: [URL],
                                                  caption: NSAttributedString?,
                                                  timelineController: TimelineControllerProtocol,
-                                                 animated: Bool) {
+                                                 animated: Bool,
+                                                 widgetAttachment: NitroRoomWidgetAttachmentPreview? = nil) {
         let title: String? = if mediaURLs.count == 1 {
             mediaURLs.first?.lastPathComponent
         } else {
@@ -1269,9 +1287,11 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
-        navigationStackCoordinator.setSheetCoordinator(mediaUploadPreviewScreenCoordinator, animated: animated) { [weak self] in
+        navigationStackCoordinator.setSheetCoordinator(mediaUploadPreviewScreenCoordinator, animated: animated) { [weak self, widgetAttachment] in
+            widgetAttachment?.cleanup()
             self?.stateMachine.tryEvent(.dismissMediaUploadPreview)
         }
+        widgetAttachment?.complete(opened: true)
     }
     
     private func presentEmojiPicker(selectedEmojis: Set<String>,

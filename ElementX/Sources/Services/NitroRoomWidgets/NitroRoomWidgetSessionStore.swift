@@ -8,6 +8,7 @@
 import Foundation
 
 enum NitroRoomWidgetPanelLayout: Equatable {
+    case strip
     case half
     case full
 }

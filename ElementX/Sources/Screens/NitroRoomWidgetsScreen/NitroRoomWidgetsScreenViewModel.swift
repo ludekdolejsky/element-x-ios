@@ -37,6 +37,9 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
     private var hasStartedWebViewDocument = false
     private var navigationCapabilityRequested = false
     private var readinessPerformance: NitroPerformance.Transaction?
+    private let attachmentBridge = NitroRoomWidgetAttachmentBridge()
+    private let draftStore: NitroSketchDraftStore?
+    private let roomID: String?
     
     @CancellableTask private var startTask: Task<Void, Never>?
     @CancellableTask private var driverMessageTask: Task<Void, Never>?
@@ -49,7 +52,10 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
     init(widgets: [NitroRoomWidget],
          initialWidgetID: String? = nil,
          colorScheme: ColorScheme,
-         driverFactory: @escaping () -> NitroRoomWidgetDriverProtocol?) {
+         driverFactory: @escaping () -> NitroRoomWidgetDriverProtocol?,
+         draftStore: NitroSketchDraftStore? = nil, roomID: String? = nil) {
+        self.draftStore = draftStore
+        self.roomID = roomID
         self.driverFactory = driverFactory
         self.colorScheme = colorScheme
         let initialWidget = widgets.first { $0.id == initialWidgetID }
@@ -87,6 +93,7 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
         case .webViewStopped(let documentID):
             guard activeDocumentID == documentID else { return }
             activeDocumentID = nil
+            attachmentBridge.reset()
             state.bindings.javaScriptEvaluator = nil
             driverMessagePumpID = nil
             driverMessageTask = nil
@@ -109,6 +116,7 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
     }
     
     func stop() {
+        attachmentBridge.reset()
         finishReadinessPerformance(.cancelled)
         startTask = nil
         driverMessageCancellable = nil
@@ -180,6 +188,34 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
     
     private func handleWidgetMessage(_ message: String, documentID: NitroRoomWidgetDocumentID) {
         guard let driverSessionID else { return }
+        if state.destination.widgetID == NitroRoomWidgetAttachmentBridge.widgetID,
+           let draftStore, let roomID,
+           let object = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any],
+           object["action"] as? String == NitroSketchDraftStore.action {
+            Task { [weak self] in
+                let reply = await draftStore.handle(message, roomID: roomID)
+                guard let self, activeDocumentID == documentID, self.driverSessionID == driverSessionID, let reply else { return }
+                enqueueDriverMessage(reply, sessionID: driverSessionID)
+            }
+            return
+        }
+        if state.destination.widgetID == NitroRoomWidgetAttachmentBridge.widgetID,
+           let reply = attachmentBridge.receive(message) {
+            if let attachment = reply.attachment {
+                do {
+                    let preview = try NitroRoomWidgetAttachmentPreview(attachment: attachment) { [weak self] opened in
+                        guard let self, self.driverSessionID == driverSessionID, activeDocumentID == documentID else { return }
+                        enqueueDriverMessage(reply.responding(opened: opened), sessionID: driverSessionID)
+                    }
+                    actionsSubject.send(.attachment(preview))
+                } catch {
+                    enqueueDriverMessage(reply.responding(opened: false), sessionID: driverSessionID)
+                }
+            } else {
+                enqueueDriverMessage(reply.message, sessionID: driverSessionID)
+            }
+            return
+        }
         if let request = NitroRoomWidgetNavigationBridge.navigationRequest(from: message) {
             enqueueDriverMessage(request.response, sessionID: driverSessionID, navigationURL: request.url)
             return
@@ -274,6 +310,7 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
     }
     
     private func startWebViewDocument(_ documentID: NitroRoomWidgetDocumentID) {
+        attachmentBridge.reset()
         let shouldRestartDriver = hasStartedWebViewDocument
         hasStartedWebViewDocument = true
         activeDocumentID = documentID

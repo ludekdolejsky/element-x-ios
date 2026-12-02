@@ -56,6 +56,9 @@ struct NitroRoomWidgetPanel: View {
                 NitroRoomWidgetContent(context: context)
                     .id(ObjectIdentifier(context))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .opacity(controller.layout == .strip ? 0 : 1)
+                    .allowsHitTesting(controller.layout != .strip)
+                    .accessibilityHidden(controller.layout == .strip)
             }
             .frame(height: controller.height(availableHeight: availableHeight))
             .background(Color.compound.bgCanvasDefault)
@@ -73,29 +76,15 @@ struct NitroRoomWidgetPanel: View {
                 .lineLimit(1)
             Spacer(minLength: 8)
             
-            if controller.layout == .full {
-                Button {
-                    onLayoutChange()
-                    controller.collapse()
-                } label: {
-                    CompoundIcon(\.chevronUp, size: .small, relativeTo: .compound.bodyLG)
-                        .frame(width: 38, height: 38)
-                }
-                .accessibilityLabel(UntranslatedL10n.a11yNitroRoomWidgetCollapseIos)
-                .buttonStyle(.compound(.tertiary, size: .toolbarIcon))
+            Menu {
+                Button(UntranslatedL10n.a11yNitroRoomWidgetStripIos) { changeLayout(.strip) }
+                Button(UntranslatedL10n.a11yNitroRoomWidgetHalfIos) { changeLayout(.half) }
+                Button(UntranslatedL10n.a11yNitroRoomWidgetFullIos) { changeLayout(.full) }
+            } label: {
+                CompoundIcon(\.chevronDown, size: .small, relativeTo: .compound.bodyLG)
+                    .frame(width: 38, height: 38)
             }
-            
-            if controller.layout == .half {
-                Button {
-                    onLayoutChange()
-                    controller.expand()
-                } label: {
-                    CompoundIcon(\.chevronDown, size: .small, relativeTo: .compound.bodyLG)
-                        .frame(width: 38, height: 38)
-                }
-                .accessibilityLabel(UntranslatedL10n.a11yNitroRoomWidgetExpandIos)
-                .buttonStyle(.compound(.tertiary, size: .toolbarIcon))
-            }
+            .accessibilityLabel(UntranslatedL10n.a11yNitroRoomWidgetLayoutIos)
             
             Button {
                 context.send(viewAction: .dismiss)
@@ -108,6 +97,11 @@ struct NitroRoomWidgetPanel: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 44)
+    }
+
+    private func changeLayout(_ layout: NitroRoomWidgetPanelLayout) {
+        controller.setLayout(layout)
+        onLayoutChange()
     }
 }
 
@@ -624,6 +618,8 @@ struct NitroRoomWidgetsScreen_Previews: PreviewProvider, TestablePreview {
                 .previewDisplayName("Error")
             panelPreview(layout: .half)
                 .previewDisplayName("Panel - Half")
+            panelPreview(layout: .strip)
+                .previewDisplayName("Panel - Header only")
             panelPreview(layout: .full)
                 .previewDisplayName("Panel - Full")
         }

@@ -21,6 +21,7 @@ class ClientProxy: ClientProxyProtocol {
     private let analyticsService: AnalyticsServiceProtocol
     private lazy var nitroClientAPI = NitroClientAPI(client: client)
     private let nitroTaskSnapshotStore: (any NitroTaskSnapshotStoreProtocol)?
+    let nitroSketchDraftStore: NitroSketchDraftStore?
     private let nitroTaskDirectoryStore: (any NitroTaskDirectoryStoreProtocol)?
     private(set) lazy var nitroTaskService: NitroTaskServiceProtocol = NitroTaskService(client: client,
                                                                                         snapshotStore: nitroTaskSnapshotStore,
@@ -165,12 +166,14 @@ class ClientProxy: ClientProxyProtocol {
          userSettings: UserSettings,
          analyticsService: AnalyticsServiceProtocol,
          nitroTaskSnapshotStore: (any NitroTaskSnapshotStoreProtocol)? = nil,
-         nitroTaskDirectoryStore: (any NitroTaskDirectoryStoreProtocol)? = nil) async throws {
+         nitroTaskDirectoryStore: (any NitroTaskDirectoryStoreProtocol)? = nil,
+         nitroSketchDraftStore: NitroSketchDraftStore? = nil) async throws {
         self.client = client
         self.networkMonitor = networkMonitor
         self.userSettings = userSettings
         self.analyticsService = analyticsService
         self.nitroTaskSnapshotStore = nitroTaskSnapshotStore
+        self.nitroSketchDraftStore = nitroSketchDraftStore
         self.nitroTaskDirectoryStore = nitroTaskDirectoryStore
         
         userProfileSubject = .init(UserProfile(userID: (try? client.userId()) ?? ""))

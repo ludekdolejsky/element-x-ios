@@ -12,10 +12,17 @@ protocol NitroClientProxyProtocol: AnyObject {
     var homeserver: String { get }
     var userID: String { get }
     var nitroTaskService: NitroTaskServiceProtocol { get }
+    var nitroSketchDraftStore: NitroSketchDraftStore? { get }
     func requestOpenIDToken() async -> Result<NitroOpenIDToken, ClientProxyError>
 }
 
 extension ClientProxy: NitroClientProxyProtocol { }
+
+extension NitroClientProxyProtocol {
+    var nitroSketchDraftStore: NitroSketchDraftStore? {
+        nil
+    }
+}
 
 final class NitroClientAPI {
     private let client: ClientProtocol

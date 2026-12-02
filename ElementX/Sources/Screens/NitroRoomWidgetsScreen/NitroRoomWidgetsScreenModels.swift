@@ -12,9 +12,18 @@ import Foundation
 typealias NitroRoomWidgetJavaScriptEvaluator = (String) async throws -> Void
 typealias NitroRoomWidgetDocumentID = UUID
 
-enum NitroRoomWidgetsScreenViewModelAction {
+enum NitroRoomWidgetsScreenViewModelAction: CustomStringConvertible {
     case dismiss
     case navigate(URL)
+    case attachment(NitroRoomWidgetAttachmentPreview)
+
+    var description: String {
+        switch self {
+        case .dismiss: "dismiss"
+        case .navigate: "navigate"
+        case .attachment: "attachment"
+        }
+    }
 }
 
 enum NitroRoomWidgetsScreenViewAction {
@@ -73,6 +82,10 @@ final class NitroRoomWidgetPanelController: ObservableObject {
     func collapse() {
         layout = .half
     }
+
+    func setLayout(_ layout: NitroRoomWidgetPanelLayout) {
+        self.layout = layout
+    }
     
     func height(availableHeight: CGFloat) -> CGFloat {
         height(for: layout, availableHeight: availableHeight)
@@ -82,6 +95,8 @@ final class NitroRoomWidgetPanelController: ObservableObject {
         let usableHeight = max(availableHeight, 0)
         
         switch layout {
+        case .strip:
+            return min(44, usableHeight)
         case .half:
             return max(usableHeight * 0.5, min(44, usableHeight))
         case .full:

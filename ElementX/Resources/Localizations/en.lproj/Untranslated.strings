@@ -156,3 +156,7 @@
 "soft_logout_signin_notice" = "Your homeserver (%1$s) admin has signed you out of your account %2$s (%3$s).";
 "soft_logout_signin_title" = "Sign in";
 "untranslated" = "Untranslated";
+"a11y_nitro_room_widget_strip_ios" = "Header only";
+"a11y_nitro_room_widget_half_ios" = "Half screen";
+"a11y_nitro_room_widget_full_ios" = "Full screen";
+"a11y_nitro_room_widget_layout_ios" = "Widget size";

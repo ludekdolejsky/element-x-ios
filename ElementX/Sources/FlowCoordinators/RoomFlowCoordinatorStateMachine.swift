@@ -93,6 +93,7 @@ extension RoomFlowCoordinator {
         var spaceRoomListProxy: SpaceRoomListProxyProtocol?
         var authorizedSpacesSelection: AuthorizedSpacesSelection?
         var emojiPickerContinuation: EmojiPickerScreenContinuation?
+        var widgetAttachment: NitroRoomWidgetAttachmentPreview?
     }
     
     enum Event: EventType {

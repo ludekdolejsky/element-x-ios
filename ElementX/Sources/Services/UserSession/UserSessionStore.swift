@@ -200,7 +200,8 @@ class UserSessionStore: UserSessionStoreProtocol {
                                          userSettings: userSettings,
                                          analyticsService: analyticsService,
                                          nitroTaskSnapshotStore: nitroTaskSnapshotStore,
-                                         nitroTaskDirectoryStore: nitroTaskDirectoryStore)
+                                         nitroTaskDirectoryStore: nitroTaskDirectoryStore,
+                                         nitroSketchDraftStore: NitroConfiguration.isEnabled ? NitroSketchDraftStore(storageDirectory: sessionDirectories.dataDirectory, passphrase: passphrase) : nil)
         } catch {
             throw UserSessionStoreError.failedSettingUpClientProxy(error)
         }
