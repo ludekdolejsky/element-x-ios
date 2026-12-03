@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- Copyright 2026 Nitrovery Ltd. SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial -->
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'none'; img-src 'none'">
+<link rel="stylesheet" href="katex.min.css"><script src="katex.min.js"></script>
+<style>
+html,body { margin:0; background:transparent; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+#math { display:inline-block; padding:2px; white-space:nowrap; }
+.katex-display { margin:0; }
+#baseline { display:inline-block; width:0; height:0; }
+</style></head><body><span id="math"></span><script>
+window.renderMath = async function(latex, display, fontSize, color) {
+    const root = document.getElementById("math");
+    root.style.fontSize = fontSize + "px";
+    root.style.color = color;
+    try { katex.render(latex, root, {
+        displayMode: display, throwOnError: true, trust: false,
+        maxExpand: 100, maxSize: 20, output: "html", strict: "ignore"
+    }); } catch { return null; }
+    const marker = document.createElement("span");
+    marker.id = "baseline";
+    if (!display) root.append(marker);
+    // Force font discovery before waiting; otherwise a first-use symbol can be missing in PDF.
+    root.getBoundingClientRect();
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rect = root.getBoundingClientRect();
+    return { width: Math.ceil(rect.width), height: Math.ceil(rect.height),
+             descent: display ? 0 : rect.bottom - marker.getBoundingClientRect().top };
+};
+</script></body></html>

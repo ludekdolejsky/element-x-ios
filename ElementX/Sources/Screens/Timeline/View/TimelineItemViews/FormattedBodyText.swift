@@ -15,7 +15,12 @@ struct FormattedBodyText: View {
     private let boostFontSize: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.nitroMathBudget) private var inheritedMathBudget
     @State private var contentWidth: CGFloat = 0
+    @State private var mathRevision = 0
+    @State private var mathImages = [String: NitroMathRenderer.Rendered]()
+    @State private var mathBudget = NitroMathRenderer.ImageBudget()
     
     private let defaultAttributesContainer: AttributeContainer = {
         var container = AttributeContainer()
@@ -25,7 +30,7 @@ struct FormattedBodyText: View {
         return container
     }()
     
-    private var attributedComponents: [AttributedStringBuilderComponent] {
+    private var mathInput: AttributedString {
         var adjustedAttributedString = attributedString
         
         // Required to allow the underlying TextView to use  body font when no font is specified in the AttributedString.
@@ -37,10 +42,15 @@ struct FormattedBodyText: View {
             adjustedAttributedString[range].font = UIFont.systemFont(ofSize: 48.0)
         }
         
-        return NitroMathLayout.promotingWideInline(in: adjustedAttributedString,
+        return adjustedAttributedString
+    }
+
+    private var attributedComponents: [AttributedStringBuilderComponent] {
+        _ = mathRevision
+        return NitroMathLayout.promotingWideInline(in: mathInput,
                                                    availableWidth: contentWidth - 8,
                                                    dark: colorScheme == .dark,
-                                                   scale: displayScale).formattedComponents
+                                                   scale: displayScale, images: mathImages).formattedComponents
     }
     
     init(attributedString: AttributedString,
@@ -64,6 +74,20 @@ struct FormattedBodyText: View {
     
     var body: some View {
         layout
+            .environment(\.nitroMathRevision, mathRevision)
+            .environment(\.nitroMathImages, mathImages)
+            .environment(\.nitroMathBudget, inheritedMathBudget ?? mathBudget)
+            .task(id: "\(mathInput.hashValue)|\(colorScheme)|\(displayScale)|\(dynamicTypeSize)|\(inheritedMathBudget.map(ObjectIdentifier.init).hashValue)") {
+                let budget = inheritedMathBudget ?? NitroMathRenderer.ImageBudget()
+                if inheritedMathBudget == nil {
+                    mathBudget = budget
+                }
+                guard mathInput.runs.contains(where: { $0.math != nil }) else { return }
+                let images = await NitroMathRenderer.prepare(in: mathInput, dark: colorScheme == .dark, scale: displayScale, budget: budget)
+                guard !Task.isCancelled else { return }
+                mathImages = images
+                mathRevision += 1
+            }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
             .tint(.compound.textLinkExternal)
             .accessibilityElement(children: containsDetails ? .contain : .ignore)

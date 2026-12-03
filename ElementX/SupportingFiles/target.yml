@@ -277,7 +277,6 @@ targets:
     - package: WysiwygComposer
     - package: SwiftOGG
     - package: SwiftSoup
-    - package: iosMath
     - package: SwiftFlow
       product: Flow
     - package: DSWaveformImage
@@ -290,6 +289,10 @@ targets:
         - Other/Extensions/XCUIElement.swift
     - path: ../../Components/Secrets/Secrets.swift
     - path: ../Resources
+      excludes:
+        - NitroKaTeX
+    - path: ../Resources/NitroKaTeX
+      type: folder
     - path: ../SupportingFiles
     - path: ../../Tools/Scripts/Templates/SimpleScreenExample/ElementX
     - path: ../../Components/DevelopmentAssets/Media

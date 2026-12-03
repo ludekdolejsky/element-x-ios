@@ -9,7 +9,8 @@ import SwiftUI
 
 /// Adapts only presentation metadata to the actual bubble width, preserving source and copy text.
 enum NitroMathLayout {
-    static func promotingWideInline(in text: AttributedString, availableWidth: CGFloat, dark: Bool, scale: CGFloat) -> AttributedString {
+    static func promotingWideInline(in text: AttributedString, availableWidth: CGFloat, dark: Bool, scale: CGFloat,
+                                    images: [String: NitroMathRenderer.Rendered]? = nil) -> AttributedString {
         guard availableWidth.isFinite, availableWidth > 0 else { return text }
         var result = text
         for run in text.runs {
@@ -17,7 +18,7 @@ enum NitroMathLayout {
                   let rendered = NitroMathRenderer.render(expression,
                                                           fontSize: run.uiKit.font?.pointSize ?? UIFont.preferredFont(forTextStyle: .body).pointSize,
                                                           dark: dark,
-                                                          scale: scale),
+                                                          scale: scale, images: images),
                   rendered.image.size.width > availableWidth else { continue }
             result[run.range].mathBlock = true
         }

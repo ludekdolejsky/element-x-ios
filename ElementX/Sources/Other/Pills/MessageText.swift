@@ -79,6 +79,8 @@ struct MessageText: UIViewRepresentable {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.nitroMathRevision) private var mathRevision
+    @Environment(\.nitroMathImages) private var mathImages
     
     /// Cache key for `sizeThatFits`. Keyed on the reserved trailing size as well as the proposed
     /// width to account for any changes on the send info label that happen after the first rendering.
@@ -87,6 +89,7 @@ struct MessageText: UIViewRepresentable {
         let width: Double
         // periphery:ignore - used via the synthesized Hashable conformance
         let reservedSize: CGSize
+        let mathRevision: Int
     }
     
     /// The inputs the text view's text was built from. Compared instead of the text itself, which UIKit
@@ -98,6 +101,7 @@ struct MessageText: UIViewRepresentable {
         let colorScheme: ColorScheme
         let dynamicTypeSize: DynamicTypeSize
         let displayScale: CGFloat
+        let mathRevision: Int
     }
     
     @State private var computedSizes = [SizeCacheKey: CGSize]()
@@ -117,7 +121,8 @@ struct MessageText: UIViewRepresentable {
                    layoutDirection: layoutDirection,
                    colorScheme: colorScheme,
                    dynamicTypeSize: dynamicTypeSize,
-                   displayScale: displayScale)
+                   displayScale: displayScale,
+                   mathRevision: mathRevision)
     }
     
     private func makeAttributedText() -> NSAttributedString? {
@@ -126,7 +131,7 @@ struct MessageText: UIViewRepresentable {
         }
         
         let combined = NSMutableAttributedString(attributedString: baseText)
-        NitroMathRenderer.replaceMath(in: combined, dark: colorScheme == .dark, scale: displayScale)
+        NitroMathRenderer.replaceMath(in: combined, dark: colorScheme == .dark, scale: displayScale, images: mathImages)
         combined.applyParagraphWritingDirections()
         if trailingReservedSize.width > 0 {
             let attachment = TransparentTextAttachment()
@@ -235,7 +240,7 @@ struct MessageText: UIViewRepresentable {
     
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: MessageTextView, context: Context) -> CGSize? {
         let proposalWidth = proposal.width ?? UIView.layoutFittingExpandedSize.width
-        let key = SizeCacheKey(width: proposalWidth, reservedSize: trailingReservedSize)
+        let key = SizeCacheKey(width: proposalWidth, reservedSize: trailingReservedSize, mathRevision: mathRevision)
         
         if let size = computedSizes[key] {
             return size
