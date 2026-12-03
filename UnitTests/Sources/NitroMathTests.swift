@@ -6,10 +6,48 @@
 //
 
 @testable import ElementX
+import iosMath
 import SwiftUI
 import Testing
 
 struct NitroMathTests {
+    @Test("Bitmap math has the same upright orientation as direct CoreText rendering")
+    func bitmapOrientation() throws {
+        for latex in [#"x^2"#, #"\frac{1}{23456}"#, #"\begin{pmatrix}1&2\\3&4\end{pmatrix}"#] {
+            let expression = try #require(NitroMathExpression(latex: latex, isBlock: true))
+            let rendered = try #require(NitroMathRenderer.render(expression, fontSize: 24, dark: false, scale: 2))
+            let label = MTMathUILabel()
+            label.fontSize = 24
+            label.latex = latex
+            label.frame = CGRect(origin: .zero, size: rendered.image.size)
+            label.layoutIfNeeded()
+            let display = try #require(label.displayList)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 2
+            format.opaque = false
+            let reference = UIGraphicsImageRenderer(size: rendered.image.size, format: format).image { context in
+                context.cgContext.translateBy(x: 0, y: rendered.image.size.height)
+                context.cgContext.scaleBy(x: 1, y: -1)
+                display.draw(context.cgContext)
+            }
+            let actual = try alphaPixels(rendered.image)
+            let upright = try alphaPixels(reference)
+            #expect(actual.count == upright.count)
+            let width = try #require(reference.cgImage).width
+            let height = try #require(reference.cgImage).height
+            var uprightDifference = 0
+            var flippedDifference = 0
+            for y in 0..<height {
+                for x in 0..<width {
+                    let index = y * width + x
+                    uprightDifference += abs(Int(actual[index]) - Int(upright[index]))
+                    flippedDifference += abs(Int(actual[index]) - Int(upright[(height - 1 - y) * width + x]))
+                }
+            }
+            #expect(uprightDifference < flippedDifference)
+        }
+    }
+
     @Test("A disclosure keeps its identity when inline math changes layout after resizing")
     func disclosureResize() throws {
         let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
@@ -148,5 +186,19 @@ struct NitroMathTests {
         for index in 0..<2 {
             #expect((text.attribute(.attachment, at: index, effectiveRange: nil) as? NSTextAttachment)?.image != nil)
         }
+    }
+
+    private func alphaPixels(_ image: UIImage) throws -> [UInt8] {
+        let cgImage = try #require(image.cgImage)
+        var pixels = [UInt8](repeating: 0, count: cgImage.width * cgImage.height * 4)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let context = try #require(CGContext(data: bytes.baseAddress,
+                                                 width: cgImage.width, height: cgImage.height,
+                                                 bitsPerComponent: 8, bytesPerRow: cgImage.width * 4,
+                                                 space: CGColorSpaceCreateDeviceRGB(),
+                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height))
+        }
+        return stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] }
     }
 }

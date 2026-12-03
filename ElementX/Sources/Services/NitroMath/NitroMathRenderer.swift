@@ -52,6 +52,9 @@ enum NitroMathRenderer {
         format.scale = scale
         format.opaque = false
         let image = UIGraphicsImageRenderer(size: label.bounds.size, format: format).image { context in
+            // iosMath's flipped layer uses CoreText's bottom-left origin, unlike UIKit bitmaps.
+            context.cgContext.translateBy(x: 0, y: label.bounds.height)
+            context.cgContext.scaleBy(x: 1, y: -1)
             label.layer.render(in: context.cgContext)
         }
         let rendered = Rendered(image: image, descent: label.displayList?.descent ?? 0)
