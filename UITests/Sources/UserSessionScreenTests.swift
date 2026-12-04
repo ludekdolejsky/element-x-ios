@@ -32,6 +32,17 @@ class UserSessionScreenTests: XCTestCase {
         static let createSpaceRoomScreen = 13
     }
     
+    func testDoubleTapRoomKeepsTheChatInTheCurrentWindow() {
+        let app = Application.launch(.userSessionScreen, disableTimelineAccessibility: false)
+        let room = app.buttons[A11yIdentifiers.homeScreen.roomName(firstRoomName)]
+        XCTAssertTrue(room.waitForExistence(timeout: 5))
+        let windowCount = app.windows.count
+        room.doubleTap()
+        XCTAssertTrue(app.textViews[A11yIdentifiers.roomScreen.messageComposer].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.windows.count, windowCount)
+        XCTAssertTrue(room.exists)
+    }
+    
     func testUserSessionFlows() async throws {
         let app = Application.launch(.userSessionScreen, disableTimelineAccessibility: false)
         

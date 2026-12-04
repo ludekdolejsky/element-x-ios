@@ -179,7 +179,7 @@ private struct NitroRoomWidgetWebView: UIViewRepresentable {
         coordinator.stop()
     }
     
-    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler, UIPencilInteractionDelegate {
         private struct ScriptMessage: Decodable {
             enum Kind: String, Decodable {
                 case documentReady
@@ -202,6 +202,7 @@ private struct NitroRoomWidgetWebView: UIViewRepresentable {
         private static let diagnosticsHandlerName = "widgetDiagnostics"
         private let context: NitroRoomWidgetsScreenViewModel.Context
         private let allowedURL: URL
+        private let isSketchbook: Bool
         private let diagnostics: NitroRoomWidgetDiagnostics
         private var loadedURL: URL?
         private var widgetAPIWatchdogTask: Task<Void, Never>?
@@ -218,6 +219,7 @@ private struct NitroRoomWidgetWebView: UIViewRepresentable {
         init(context: NitroRoomWidgetsScreenViewModel.Context, widget: NitroRoomWidget, allowedURL: URL) {
             self.context = context
             self.allowedURL = allowedURL
+            isSketchbook = widget.id == NitroRoomWidgetAttachmentBridge.widgetID
             diagnostics = .init(widgetID: widget.id, url: allowedURL)
             
             let userContentController = WKUserContentController()
@@ -268,6 +270,16 @@ private struct NitroRoomWidgetWebView: UIViewRepresentable {
             webView.backgroundColor = .compound.bgCanvasDefault
             webView.scrollView.backgroundColor = .compound.bgCanvasDefault
             webView.scrollView.contentInsetAdjustmentBehavior = .never
+            if isSketchbook {
+                webView.addInteraction(UIPencilInteraction(delegate: self))
+            }
+        }
+        
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+            guard isSketchbook, documentID != nil, webView.window != nil,
+                  let url = webView.url, NitroRoomWidgetOrigin(url: allowedURL)?.matches(url) == true,
+                  let script = NitroSketchPencilAction.script(for: UIPencilInteraction.preferredTapAction) else { return }
+            webView.evaluateJavaScript(script, completionHandler: nil)
         }
         
         func stop() {

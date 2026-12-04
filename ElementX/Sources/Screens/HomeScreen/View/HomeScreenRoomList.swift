@@ -39,9 +39,6 @@ struct HomeScreenRoomList: View {
                                    isSelected: isSelected,
                                    mediaProvider: context.mediaProvider,
                                    action: context.send)
-                    .simultaneousGesture(TapGesture(count: 2).onEnded {
-                        context.send(viewAction: .detachRoom(roomIdentifier: room.id))
-                    })
                     .contextMenu {
                         if room.badges.isDotShown {
                             Button {
