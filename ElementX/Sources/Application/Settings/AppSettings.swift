@@ -398,7 +398,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     @UserPreference(defaultValue: NitroConfiguration.isEnabled)
     var unencryptedRoomsLinkPreviewsEnabled: Bool
     
-    @UserPreference(defaultValue: NitroConfiguration.isEnabled ? LinkPreviewMode.apple : .off)
+    // Parentheses are required by the generated getter's nil-coalescing fallback, not by the macro call.
+    // swiftformat:disable:next redundantParens
+    @UserPreference(defaultValue: (NitroConfiguration.isEnabled ? LinkPreviewMode.apple : .off))
     var encryptedRoomsLinkPreviewsMode: LinkPreviewMode
     
     /// Enables *sending* gallery messages (multiple media in a single message).

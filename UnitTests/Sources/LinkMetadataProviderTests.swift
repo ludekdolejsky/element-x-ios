@@ -16,6 +16,9 @@ struct LinkMetadataProviderTests {
     
     @Test("Unencrypted rooms only ever use the homeserver, encrypted rooms follow their own setting and unknown ones get none")
     func roomModes() {
+        userSettings.app.unencryptedRoomsLinkPreviewsEnabled = false
+        userSettings.app.encryptedRoomsLinkPreviewsMode = .off
+        
         #expect(LinkPreviewMode(isRoomEncrypted: false, userSettings: userSettings) == .off)
         #expect(LinkPreviewMode(isRoomEncrypted: true, userSettings: userSettings) == .off)
         

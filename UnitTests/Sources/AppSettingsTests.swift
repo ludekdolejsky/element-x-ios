@@ -9,6 +9,15 @@
 import Testing
 
 struct AppSettingsTests {
+    @Test("Encrypted room preview settings round trip independently of the Nitro default", arguments: [LinkPreviewMode.off, .apple, .homeserver])
+    func encryptedLinkPreviewSetting(mode: LinkPreviewMode) {
+        let store = VolatileUserDefaults()
+        let settings = AppSettings(store: store)
+        settings.encryptedRoomsLinkPreviewsMode = mode
+        #expect(settings.encryptedRoomsLinkPreviewsMode == mode)
+        #expect(AppSettings(store: store).encryptedRoomsLinkPreviewsMode == mode)
+    }
+    
     @Test("Migrating link previews preserves both an explicit opt-in and an explicit opt-out", arguments: [true, false])
     func linkPreviewMigration(enabled: Bool) {
         let store = VolatileUserDefaults()
