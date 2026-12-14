@@ -164,3 +164,10 @@
 "action_open_sketchbook_ios" = "Open in Sketchbook";
 "common_loading_drawing_ios" = "Loading drawing…";
 "error_open_sketchbook_ios" = "Could not open this drawing. Check that the room has Sketchbook and the attachment contains an editable drawing.";
+"a11y_nitro_room_widget_flexible_ios" = "Flexible";
+"a11y_nitro_room_widget_resize_ios" = "Resize widget";
+"screen_nitro_room_widget_size_ios" = "Size";
+"screen_nitro_room_widget_position_ios" = "Position";
+"screen_nitro_room_widget_top_ios" = "Top";
+"screen_nitro_room_widget_bottom_ios" = "Bottom";
+"screen_nitro_room_widget_cover_composer_ios" = "Cover message editor";

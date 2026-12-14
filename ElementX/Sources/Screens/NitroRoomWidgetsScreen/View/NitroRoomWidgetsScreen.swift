@@ -39,6 +39,7 @@ struct NitroRoomWidgetPanel: View {
     @ObservedObject var controller: NitroRoomWidgetPanelController
     let availableHeight: CGFloat
     let onLayoutChange: () -> Void
+    @State private var resizeStartHeight: CGFloat?
     
     init(controller: NitroRoomWidgetPanelController,
          availableHeight: CGFloat,
@@ -51,6 +52,9 @@ struct NitroRoomWidgetPanel: View {
     var body: some View {
         if let context = controller.context {
             VStack(spacing: 0) {
+                if controller.placement.position == .bottom, controller.layout != .strip {
+                    resizeHandle
+                }
                 header(context: context)
                 Divider()
                 NitroRoomWidgetContent(context: context)
@@ -59,11 +63,13 @@ struct NitroRoomWidgetPanel: View {
                     .opacity(controller.layout == .strip ? 0 : 1)
                     .allowsHitTesting(controller.layout != .strip)
                     .accessibilityHidden(controller.layout == .strip)
+                if controller.placement.position == .top, controller.layout != .strip {
+                    resizeHandle
+                }
             }
             .frame(height: controller.height(availableHeight: availableHeight))
             .background(Color.compound.bgCanvasDefault)
             .clipped()
-            .animation(.elementDefault, value: controller.layout)
             .task(id: ObjectIdentifier(context)) { context.send(viewAction: .appeared) }
         }
     }
@@ -77,9 +83,30 @@ struct NitroRoomWidgetPanel: View {
             Spacer(minLength: 8)
             
             Menu {
-                Button(UntranslatedL10n.a11yNitroRoomWidgetStripIos) { changeLayout(.strip) }
-                Button(UntranslatedL10n.a11yNitroRoomWidgetHalfIos) { changeLayout(.half) }
-                Button(UntranslatedL10n.a11yNitroRoomWidgetFullIos) { changeLayout(.full) }
+                Section(UntranslatedL10n.screenNitroRoomWidgetSizeIos) {
+                    Button(UntranslatedL10n.a11yNitroRoomWidgetStripIos) { changeLayout(.strip) }
+                    Button(UntranslatedL10n.a11yNitroRoomWidgetHalfIos) { changeLayout(.half) }
+                    Button(UntranslatedL10n.a11yNitroRoomWidgetFlexibleIos) {
+                        withAnimation(.elementDefault) { controller.restoreFlexible() }
+                        onLayoutChange()
+                    }
+                    Button(UntranslatedL10n.a11yNitroRoomWidgetFullIos) { changeLayout(.full) }
+                }
+                Picker(UntranslatedL10n.screenNitroRoomWidgetPositionIos,
+                       selection: Binding(get: { controller.placement.position }, set: { position in
+                           onLayoutChange()
+                           withAnimation(.elementDefault) { controller.setPosition(position) }
+                       })) {
+                    Text(UntranslatedL10n.screenNitroRoomWidgetTopIos).tag(NitroRoomWidgetPanelPosition.top)
+                    Text(UntranslatedL10n.screenNitroRoomWidgetBottomIos).tag(NitroRoomWidgetPanelPosition.bottom)
+                }
+                if controller.canCoverComposer {
+                    Toggle(UntranslatedL10n.screenNitroRoomWidgetCoverComposerIos,
+                           isOn: Binding(get: { controller.placement.coversComposer }, set: { coversComposer in
+                               onLayoutChange()
+                               withAnimation(.elementDefault) { controller.setCoversComposer(coversComposer) }
+                           }))
+                }
             } label: {
                 CompoundIcon(\.chevronDown, size: .small, relativeTo: .compound.bodyLG)
                     .frame(width: 38, height: 38)
@@ -98,10 +125,39 @@ struct NitroRoomWidgetPanel: View {
         .padding(.horizontal, 12)
         .frame(height: 44)
     }
-
+    
     private func changeLayout(_ layout: NitroRoomWidgetPanelLayout) {
-        controller.setLayout(layout)
+        withAnimation(.elementDefault) { controller.setLayout(layout) }
         onLayoutChange()
+    }
+    
+    private var resizeHandle: some View {
+        Capsule()
+            .fill(Color.compound.textSecondary)
+            .frame(width: 44, height: 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: 24)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                .onChanged { value in
+                    if resizeStartHeight == nil {
+                        resizeStartHeight = controller.height(availableHeight: availableHeight)
+                        onLayoutChange()
+                    }
+                    controller.resize(from: resizeStartHeight ?? 0, translation: value.translation.height, availableHeight: availableHeight)
+                }
+                .onEnded { _ in
+                    resizeStartHeight = nil
+                    controller.commitLayout()
+                })
+            .accessibilityElement()
+            .accessibilityLabel(UntranslatedL10n.a11yNitroRoomWidgetResizeIos)
+            .accessibilityValue(Text(availableHeight > 0 ? controller.height(availableHeight: availableHeight) / availableHeight : 0, format: .percent))
+            .accessibilityAdjustableAction { direction in
+                let delta: CGFloat = direction == .increment ? 40 : -40
+                controller.resize(to: controller.height(availableHeight: availableHeight) + delta, availableHeight: availableHeight)
+                controller.commitLayout()
+            }
     }
 }
 
@@ -632,21 +688,36 @@ struct NitroRoomWidgetsScreen_Previews: PreviewProvider, TestablePreview {
                 .previewDisplayName("Panel - Half")
             panelPreview(layout: .strip)
                 .previewDisplayName("Panel - Header only")
+            panelPreview(layout: .flexible(fraction: 0.25))
+                .previewDisplayName("Panel - Flexible")
             panelPreview(layout: .full)
                 .previewDisplayName("Panel - Full")
+            panelPreview(layout: .strip, position: .bottom)
+                .previewDisplayName("Panel - Bottom header")
+            panelPreview(layout: .half, position: .bottom)
+                .previewDisplayName("Panel - Bottom half")
+            panelPreview(layout: .flexible(fraction: 0.3), position: .bottom)
+                .previewDisplayName("Panel - Bottom flexible")
+            panelPreview(layout: .full, position: .bottom)
+                .previewDisplayName("Panel - Bottom full")
         }
     }
     
-    private static func panelPreview(layout: NitroRoomWidgetPanelLayout) -> some View {
+    private static func panelPreview(layout: NitroRoomWidgetPanelLayout, position: NitroRoomWidgetPanelPosition = .top) -> some View {
         VStack(spacing: 0) {
-            NitroRoomWidgetPanel(controller: panelController(layout: layout), availableHeight: 700)
-            Color.compound.bgCanvasDefault
+            if position == .bottom {
+                Color.compound.bgCanvasDefault
+            }
+            NitroRoomWidgetPanel(controller: panelController(layout: layout, position: position), availableHeight: 700)
+            if position == .top {
+                Color.compound.bgCanvasDefault
+            }
         }
     }
     
-    private static func panelController(layout: NitroRoomWidgetPanelLayout) -> NitroRoomWidgetPanelController {
+    private static func panelController(layout: NitroRoomWidgetPanelLayout, position: NitroRoomWidgetPanelPosition) -> NitroRoomWidgetPanelController {
         let controller = NitroRoomWidgetPanelController()
-        controller.present(context: context(destination: .list), layout: layout)
+        controller.present(context: context(destination: .list), layout: layout, placement: .init(position: position))
         return controller
     }
     

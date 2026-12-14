@@ -123,35 +123,20 @@ struct RoomScreen: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .safeAreaInset(edge: nitroRoomWidgetPanelController.placement.position == .top ? .top : .bottom, spacing: 0) {
                 NitroRoomWidgetPanel(controller: nitroRoomWidgetPanelController,
-                                     availableHeight: max(availableHeight - roomFooterHeight, 0)) {
+                                     availableHeight: max(availableHeight - (shouldCoverComposer ? 0 : roomFooterHeight), 0)) {
                     if composerToolbar.context.composerFocused {
                         composerToolbar.context.composerFocused = false
                     }
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) {
-                    RoomScreenFooterView(details: context.viewState.footerDetails,
-                                         mediaProvider: context.mediaProvider) { action in
-                        context.send(viewAction: .footerViewAction(action))
-                    }
-                    
-                    composer
-                        .padding(.top, 8)
-                        .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
-                        .environmentObject(timelineContext)
-                        .environment(\.timelineContext, timelineContext)
-                        // Make sure the reply header honours the hideTimelineMedia setting too.
-                        .environment(\.shouldAutomaticallyLoadImages, !timelineContext.viewState.hideTimelineMedia)
-                        .collapsedInPlace(isMessageSelectionActive)
-                    
-                    if isMessageSelectionActive {
-                        TimelineMessageSelectionActionBar(context: timelineContext)
-                    }
-                }
-                .readHeight($roomFooterHeight)
+                roomFooter
+                    .fixedSize(horizontal: false, vertical: shouldCoverComposer)
+                    .readHeight($roomFooterHeight)
+                    .disabled(shouldCoverComposer)
+                    .collapsedInPlace(shouldCoverComposer)
             }
             .particleEffect(timelineContext.viewState.particleEffect)
             .navigationBarBackButtonHidden(isMessageSelectionActive)
@@ -169,8 +154,39 @@ struct RoomScreen: View {
                     dismissMarkAsReadPill()
                 }
             }
+            .onChange(of: shouldCoverComposer, initial: true) { _, covered in
+                if covered {
+                    composerToolbar.context.composerFocused = false
+                }
+            }
             .track(screen: .Room)
             .sentryTrace("\(Self.self)")
+    }
+    
+    private var shouldCoverComposer: Bool {
+        nitroRoomWidgetPanelController.coversComposer && !isMessageSelectionActive
+    }
+    
+    private var roomFooter: some View {
+        VStack(spacing: 0) {
+            RoomScreenFooterView(details: context.viewState.footerDetails,
+                                 mediaProvider: context.mediaProvider) { action in
+                context.send(viewAction: .footerViewAction(action))
+            }
+            
+            composer
+                .padding(.top, 8)
+                .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
+                .environmentObject(timelineContext)
+                .environment(\.timelineContext, timelineContext)
+                // Make sure the reply header honours the hideTimelineMedia setting too.
+                .environment(\.shouldAutomaticallyLoadImages, !timelineContext.viewState.hideTimelineMedia)
+                .collapsedInPlace(isMessageSelectionActive)
+            
+            if isMessageSelectionActive {
+                TimelineMessageSelectionActionBar(context: timelineContext)
+            }
+        }
     }
     
     private var liveLocationBanner: some View {
@@ -486,6 +502,23 @@ struct RoomScreen_Previews: PreviewProvider, TestablePreview {
         }
         .previewDisplayName("Selecting")
         .snapshotPreferences(expect: selectingViewModels.timeline.context.$viewState.map(\.messageSelection.isActive))
+        
+        bottomWidgetPreview(coversComposer: false)
+            .previewDisplayName("Bottom widget - Editor visible")
+        bottomWidgetPreview(coversComposer: true)
+            .previewDisplayName("Bottom widget - Editor covered")
+    }
+    
+    private static func bottomWidgetPreview(coversComposer: Bool) -> some View {
+        let panel = NitroRoomWidgetPanelController()
+        let widgetContext = StateStoreViewModelV2<NitroRoomWidgetsScreenViewState, NitroRoomWidgetsScreenViewAction>(initialViewState: .init(widgets: [], destination: .list)).context
+        panel.present(context: widgetContext, layout: .flexible(fraction: 0.4), placement: .init(position: .bottom, coversComposer: coversComposer))
+        return ElementNavigationStack {
+            RoomScreen(context: viewModels.room.context,
+                       timelineContext: viewModels.timeline.context,
+                       composerToolbar: ComposerToolbar(context: composerViewModel.context),
+                       nitroRoomWidgetPanelController: panel)
+        }
     }
     
     static func makeViewModels(canSendMessage: Bool = true, hasSuccessor: Bool = false, hasPinnedEvents: Bool = false, isSelecting: Bool = false) -> ViewModels {

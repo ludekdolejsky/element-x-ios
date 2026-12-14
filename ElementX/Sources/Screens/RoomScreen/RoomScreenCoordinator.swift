@@ -310,7 +310,17 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         coordinator.start()
         let preferredLayout = session?.layout ?? nitroRoomWidgetSessionStore.preferredLayout(for: roomID) ?? .full
         let layout = sketchImport == nil ? preferredLayout : preferredLayout.revealingDrawing
-        nitroRoomWidgetPanelController.present(context: coordinator.context, layout: layout)
+        nitroRoomWidgetPanelController.present(context: coordinator.context,
+                                               layout: layout,
+                                               flexibleFraction: nitroRoomWidgetSessionStore.flexibleFraction(for: roomID),
+                                               placement: nitroRoomWidgetSessionStore.preferredPlacement(for: roomID),
+                                               onPlacementChange: { [weak self] placement in
+                                                   guard let self else { return }
+                                                   nitroRoomWidgetSessionStore.setPreferredPlacement(placement, for: roomID)
+                                               }) { [weak self] layout in
+            guard let self else { return }
+            nitroRoomWidgetSessionStore.setSession(.init(widgetID: coordinator.context.viewState.destination.widgetID, layout: layout), for: roomID)
+        }
         nitroRoomWidgetSessionStore.setSession(.init(widgetID: coordinator.context.viewState.destination.widgetID,
                                                      layout: layout),
                                                for: roomID)
@@ -327,7 +337,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
             nitroRoomWidgetSessionStore.setSession(.init(widgetID: NitroRoomWidgetAttachmentBridge.widgetID, layout: .half), for: roomID)
         }
     }
-
+    
     func clearMessageSelection() {
         timelineViewModel.clearMessageSelection()
     }
