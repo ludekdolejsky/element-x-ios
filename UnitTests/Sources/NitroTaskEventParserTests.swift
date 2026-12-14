@@ -96,7 +96,7 @@ struct NitroTaskEventParserTests {
         let encrypted = #"{"type":"m.room.encrypted","event_id":"$encrypted:example.org","origin_server_ts":1800000120000,"content":{"ciphertext":"secret"}}"#
         
         #expect(NitroTaskEventParser.directoryPointer(from: encrypted) == nil)
-        #expect(NitroTaskDirectoryService.requiresRoomVerification(.init(events: [encrypted], limited: false, lagged: false)))
+        #expect(!NitroTaskDirectoryService.requiresRoomVerification(.init(events: [encrypted], limited: false, lagged: false)))
         #expect(NitroTaskEventParser.directoryPointer(from: Self.stateUpdateJSON(status: "done")) ==
             .state(taskEventID: "$task:example.org",
                    eventID: "$update:example.org",

@@ -242,7 +242,7 @@ final class ComposerToolbarViewModelTests {
     
     @Test("A selected user suggestion is mentioned with a Matrix URI when configured, and the editor still treats it as a mention")
     func selectedUserSuggestionAsURI() {
-        setUpViewModel(permalinkType: .uri)
+        setupViewModel(permalinkType: .uri)
         let suggestion = SuggestionItem(suggestionType: .user(.init(id: "@test:matrix.org", displayName: "Test", avatarURL: nil)), range: .init(), rawSuggestionText: "")
         viewModel.context.send(viewAction: .selectedSuggestion(suggestion))
         
@@ -252,7 +252,7 @@ final class ComposerToolbarViewModelTests {
     
     @Test("A selected room suggestion is mentioned with a Matrix URI when configured, and the editor still treats it as a mention")
     func selectedRoomSuggestionAsURI() {
-        setUpViewModel(permalinkType: .uri)
+        setupViewModel(permalinkType: .uri)
         let suggestion = SuggestionItem(suggestionType: .room(.init(id: "!room:matrix.org",
                                                                     canonicalAlias: "#room-alias:matrix.org",
                                                                     name: "Room",
@@ -1661,9 +1661,9 @@ extension ComposerToolbarViewModelTests {
         let customEmoji = try CustomEmoji(shortcode: "meatspin",
                                           body: "Meatspin",
                                           imageURL: #require(URL(string: "mxc://example.org/meatspin")))
-        let emoji = try EmojiPickerItem.customImage(.init(shortcode: customEmoji.shortcode,
-                                                          body: customEmoji.body,
-                                                          mediaSource: MediaSourceProxy(url: customEmoji.imageURL, mimeType: nil)))
+        let emoji = try ExpressionPickerItem.customImage(.init(shortcode: customEmoji.shortcode,
+                                                               body: customEmoji.body,
+                                                               mediaSource: MediaSourceProxy(url: customEmoji.imageURL, mimeType: nil)))
         let emojiProvider = ComposerTestEmojiProvider(categories: [])
         setupViewModel(emojiProvider: emojiProvider, isEncrypted: true)
         let alertDeferred = deferFulfillment(viewModel.context.$viewState) { $0.bindings.alertInfo != nil }
@@ -1980,9 +1980,7 @@ private final class ComposerTestEmojiProvider: EmojiProviderProtocol, NitroCompo
         recordedUsages.append((emoji, nil))
         usageRecordedSubject.send()
     }
-}
-
-private extension ComposerTestEmojiProvider {
+    
     func categories(searchString: String?) async -> [EmojiCategory] {
         await loadedCategories().map { category in
             .init(id: category.id, emojis: category.emojis.filter { $0.customEmoji == nil }.map {
