@@ -158,6 +158,12 @@ import SwiftUI
     /// Tracks the current column visibility of the split view. Only meaningful in regular (non-compact) layouts.
     var columnVisibility = NavigationSplitViewVisibility.all
     
+    /// Accepts split-view writes without mutating observed state during background snapshots.
+    func updateColumnVisibility(_ visibility: NavigationSplitViewVisibility, scenePhase: ScenePhase) {
+        guard scenePhase != .background, columnVisibility != visibility else { return }
+        columnVisibility = visibility
+    }
+    
     /// Default NavigationSplitCoordinator initialiser
     /// - Parameter placeholderCoordinator: coordinator to use if no siderbar or detail is set
     init(placeholderCoordinator: CoordinatorProtocol) {
@@ -359,12 +365,6 @@ private struct NavigationSplitCoordinatorView: View {
             module.coordinator?.toPresentable()
                 .id(module.id)
         }
-        .onChange(of: navigationSplitCoordinator.columnVisibility) { oldValue, _ in
-            // Preserve the current column visibility when backgrounding the app
-            if scenePhase == .background {
-                navigationSplitCoordinator.columnVisibility = oldValue
-            }
-        }
         .ignoresSafeArea(edges: Compound.supportsGlass ? [] : .all) // When embedded in a TabView on iPadOS 18 there's a gap at the top.
     }
     
@@ -383,7 +383,11 @@ private struct NavigationSplitCoordinatorView: View {
     
     /// The NavigationSplitView that will be used in non-compact layouts
     var navigationSplitView: some View {
-        NavigationSplitView(columnVisibility: $navigationSplitCoordinator.columnVisibility) {
+        NavigationSplitView(columnVisibility: Binding(get: {
+            navigationSplitCoordinator.columnVisibility
+        }, set: {
+            navigationSplitCoordinator.updateColumnVisibility($0, scenePhase: scenePhase)
+        })) {
             Group {
                 if let sidebarModule = navigationSplitCoordinator.sidebarModule {
                     sidebarModule.coordinator?.toPresentable()

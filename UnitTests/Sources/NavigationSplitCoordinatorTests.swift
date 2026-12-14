@@ -8,6 +8,7 @@
 
 @testable import ElementX
 import Foundation
+import SwiftUI
 import Testing
 
 @MainActor
@@ -16,6 +17,20 @@ struct NavigationSplitCoordinatorTests {
     
     init() {
         navigationSplitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: SomeTestCoordinator())
+    }
+    
+    @Test
+    func backgroundSnapshotsDoNotChangeColumnVisibility() {
+        navigationSplitCoordinator.updateColumnVisibility(.detailOnly, scenePhase: .active)
+        for _ in 0..<100 {
+            navigationSplitCoordinator.updateColumnVisibility(.all, scenePhase: .background)
+            navigationSplitCoordinator.updateColumnVisibility(.automatic, scenePhase: .background)
+        }
+        #expect(navigationSplitCoordinator.columnVisibility == .detailOnly)
+        navigationSplitCoordinator.updateColumnVisibility(.all, scenePhase: .active)
+        #expect(navigationSplitCoordinator.columnVisibility == .all)
+        navigationSplitCoordinator.updateColumnVisibility(.detailOnly, scenePhase: .inactive)
+        #expect(navigationSplitCoordinator.columnVisibility == .detailOnly)
     }
     
     @Test
