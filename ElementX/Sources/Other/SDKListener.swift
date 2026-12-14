@@ -238,9 +238,9 @@ nonisolated extension SDKListener: CallDeclineListener where T == String {
     }
 }
 
-nonisolated extension SDKListener: RoomStateEventsListener where T == [RoomStateEvent] {
-    func onUpdate(events: [RoomStateEvent]) {
-        onUpdateClosure(events)
+nonisolated extension SDKListener: RoomMembersUpdatesListener where T == Void {
+    func onUpdate() {
+        onUpdateClosure(())
     }
 }
 
@@ -259,6 +259,12 @@ nonisolated extension SDKListener: IdentityStatusChangeListener where T == [Iden
 nonisolated extension SDKListener: KnockRequestsListener where T == [KnockRequest] {
     func call(joinRequests: [KnockRequest]) {
         onUpdateClosure(joinRequests)
+    }
+}
+
+nonisolated extension SDKListener: EffectiveRetentionListener where T == RoomRetentionPolicy? {
+    func call(retention: RoomRetentionPolicy?) {
+        onUpdateClosure(retention)
     }
 }
 

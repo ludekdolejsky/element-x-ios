@@ -116,7 +116,7 @@ final class NitroRemindersScreenViewModel: NitroRemindersScreenViewModelType, Ni
     func refresh() {
         startLoad(forcePreviewRefresh: false)
     }
-
+    
     func show(room: NitroReminderRoom) {
         state.filterRoomContext = room
         state.bindings.selectedRoomID = room.id

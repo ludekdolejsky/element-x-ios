@@ -36,7 +36,7 @@ enum ThreadTimelineScreenCoordinatorAction {
     case presentLocationViewer(StaticLocationData)
     case presentLiveLocationViewer(sender: TimelineItemSender, initialLiveLocationShare: LiveLocationShare)
     case presentPollForm(mode: PollFormMode)
-    case presentEmojiPicker(selectedEmojis: Set<String>, continuation: EmojiPickerScreenContinuation)
+    case presentExpressionPicker(mode: ExpressionPickerScreenMode, selectedEmojis: Set<String>, continuation: ExpressionPickerScreenContinuation)
     case presentRoomMemberDetails(userID: String)
     case presentMessageForwarding(forwardingPayload: MessageForwardingPayload)
     case presentResolveSendFailure(failure: TimelineItemSendFailure.VerifiedUser, sendHandle: SendHandleProxy)
@@ -93,7 +93,8 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
                                                      analyticsService: parameters.analytics,
                                                      composerDraftService: parameters.composerDraftService,
                                                      emojiProvider: parameters.emojiProvider,
-                                                     nitroTasksEnabled: NitroConfiguration.isEnabled && parameters.userSession.clientProxy is NitroClientProxyProtocol)
+                                                     nitroTasksEnabled: NitroConfiguration.isEnabled && parameters.userSession.clientProxy is NitroClientProxyProtocol,
+                                                     imagePackProvider: parameters.userSession.clientProxy.imagePackProvider(roomID: parameters.roomProxy.id))
     }
     
     func start() {
@@ -112,8 +113,8 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
                 guard let self else { return }
                 
                 switch action {
-                case .displayEmojiPicker(let selectedEmojis, let continuation):
-                    actionsSubject.send(.presentEmojiPicker(selectedEmojis: selectedEmojis, continuation: continuation))
+                case .displayExpressionPicker(let mode, let selectedEmojis, let continuation):
+                    actionsSubject.send(.presentExpressionPicker(mode: mode, selectedEmojis: selectedEmojis, continuation: continuation))
                 case .openSketchbook(let widgets, let attachment):
                     actionsSubject.send(.openSketchbook(widgets, attachment))
                 case .displayReportContent(let itemID, let senderID):
@@ -183,8 +184,8 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
     }
     
     private func presentCustomEmojiPicker() {
-        let (stream, continuation) = AsyncStream<EmojiPickerItem>.makeStream()
-        actionsSubject.send(.presentEmojiPicker(selectedEmojis: [], continuation: continuation))
+        let (stream, continuation) = AsyncStream<ExpressionPickerItem>.makeStream()
+        actionsSubject.send(.presentExpressionPicker(mode: .reaction, selectedEmojis: [], continuation: continuation))
         
         customEmojiPickerCancellable = Task { [weak self] in
             for await emoji in stream {

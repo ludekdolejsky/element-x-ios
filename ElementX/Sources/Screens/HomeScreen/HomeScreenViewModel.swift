@@ -60,6 +60,10 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .weakAssign(to: \.state.userProfile, on: self)
             .store(in: &cancellables)
         
+        availableSessionsPublisher
+            .weakAssign(to: \.state.availableSessions, on: self)
+            .store(in: &cancellables)
+        
         userSession.sessionSecurityStatePublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] securityState in
@@ -132,6 +136,14 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .sink { [weak self] hasSeenNewSoundBanner in
                 self?.state.shouldShowNewSoundBanner = !hasSeenNewSoundBanner
             }
+            .store(in: &cancellables)
+        
+        availableSessionsPublisher
+            .combineLatest(userSettings.app.hasSeenMultiAccountGestureBannerPublisher)
+            .map { sessions, hasSeenMultiAccountGestureBanner in sessions.count > 1 && !hasSeenMultiAccountGestureBanner }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .weakAssign(to: \.state.shouldShowMultiAccountGestureBanner, on: self)
             .store(in: &cancellables)
         
         userSession.clientProxy.hideInviteAvatarsPublisher
@@ -207,8 +219,11 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             Task { await leaveRoom(roomID: roomIdentifier) }
         case .reportRoom(let roomIdentifier):
             actionsSubject.send(.presentReportRoom(roomIdentifier: roomIdentifier))
-        case .showSettings:
+        case .avatarAction(.showSettings):
             actionsSubject.send(.presentSettingsScreen)
+        case .avatarAction(.switchAccount(let userID)):
+            userSettings.app.hasSeenMultiAccountGestureBanner = true
+            actionsSubject.send(.switchAccount(userID: userID))
         case .setupRecovery, .confirmRecoveryKey:
             actionsSubject.send(.presentRecoveryKeyScreen)
         case .resetEncryption:
@@ -217,6 +232,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             state.securityBannerMode = .dismissed
         case .dismissNewSoundBanner:
             userSettings.app.hasSeenNewSoundBanner = true
+        case .dismissMultiAccountGestureBanner:
+            userSettings.app.hasSeenMultiAccountGestureBanner = true
         case .screenAppeared:
             // Use a task otherwise the presentation isn't animated.
             Task { presentMultiAccountAnnouncementIfNeeded() }
@@ -455,6 +472,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             if !roomProxy.infoPublisher.value.isDM {
                 if case let .success(ownMember) = await roomProxy.getMember(userID: roomProxy.ownUserID),
                    ownMember.role.isOwner {
+                    // Manually check that the room's members are up to date before continuing.
                     await roomProxy.updateMembers()
                     var isLastOwner = true
                     for member in roomProxy.membersPublisher.value where member.userID != roomProxy.ownUserID && member.membership == .join {

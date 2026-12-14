@@ -14,6 +14,18 @@ internal nonisolated enum UntranslatedL10n {
   internal static var a11yNitroRoomWidgetCollapseIos: String { return UntranslatedL10n.tr("Untranslated", "a11y_nitro_room_widget_collapse_ios") }
   /// Expand app panel
   internal static var a11yNitroRoomWidgetExpandIos: String { return UntranslatedL10n.tr("Untranslated", "a11y_nitro_room_widget_expand_ios") }
+  /// Flexible
+  internal static var a11yNitroRoomWidgetFlexibleIos: String { return UntranslatedL10n.tr("Untranslated", "a11y_nitro_room_widget_flexible_ios") }
+  /// Full screen
+  internal static var a11yNitroRoomWidgetFullIos: String { return UntranslatedL10n.tr("Untranslated", "a11y_nitro_room_widget_full_ios") }
+  /// Half screen
+  internal static var a11yNitroRoomWidgetHalfIos: String { return UntranslatedL10n.tr("Untranslated", "a11y_nitro_room_widget_half_ios") }
+  /// Widget size
+  internal static var a11yNitroRoomWidgetLayoutIos: String { return UntranslatedL10n.tr("Untranslated", "a11y_nitro_room_widget_layout_ios") }
+  /// Resize widget
+  internal static var a11yNitroRoomWidgetResizeIos: String { return UntranslatedL10n.tr("Untranslated", "a11y_nitro_room_widget_resize_ios") }
+  /// Header only
+  internal static var a11yNitroRoomWidgetStripIos: String { return UntranslatedL10n.tr("Untranslated", "a11y_nitro_room_widget_strip_ios") }
   /// Room actions
   internal static var a11yRoomActionsIos: String { return UntranslatedL10n.tr("Untranslated", "a11y_room_actions_ios") }
   /// Add task
@@ -46,6 +58,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var actionOpenReminderMessageIos: String { return UntranslatedL10n.tr("Untranslated", "action_open_reminder_message_ios") }
   /// Open room
   internal static var actionOpenReminderRoomIos: String { return UntranslatedL10n.tr("Untranslated", "action_open_reminder_room_ios") }
+  /// Open in Sketchbook
+  internal static var actionOpenSketchbookIos: String { return UntranslatedL10n.tr("Untranslated", "action_open_sketchbook_ios") }
   /// Refresh
   internal static var actionRefreshIos: String { return UntranslatedL10n.tr("Untranslated", "action_refresh_ios") }
   /// Remind me…
@@ -72,6 +86,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var actionTranscribeAudioIos: String { return UntranslatedL10n.tr("Untranslated", "action_transcribe_audio_ios") }
   /// Transcribe & reply to thread
   internal static var actionTranscribeAudioToThreadIos: String { return UntranslatedL10n.tr("Untranslated", "action_transcribe_audio_to_thread_ios") }
+  /// Loading drawing…
+  internal static var commonLoadingDrawingIos: String { return UntranslatedL10n.tr("Untranslated", "common_loading_drawing_ios") }
   /// Task created
   internal static var commonNitroTaskCreatedIos: String { return UntranslatedL10n.tr("Untranslated", "common_nitro_task_created_ios") }
   /// Reminder set
@@ -96,6 +112,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var errorNitroGifTooLargeIos: String { return UntranslatedL10n.tr("Untranslated", "error_nitro_gif_too_large_ios") }
   /// The task request failed. Refresh Tasks and try again.
   internal static var errorNitroTaskRequestFailedIos: String { return UntranslatedL10n.tr("Untranslated", "error_nitro_task_request_failed_ios") }
+  /// Could not open this drawing. Check that the room has Sketchbook and the attachment contains an editable drawing.
+  internal static var errorOpenSketchbookIos: String { return UntranslatedL10n.tr("Untranslated", "error_open_sketchbook_ios") }
   /// The reminder request failed. Try again.
   internal static var errorReminderRequestFailedIos: String { return UntranslatedL10n.tr("Untranslated", "error_reminder_request_failed_ios") }
   /// Choose a future date and time.
@@ -246,6 +264,16 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenNitroRemindersTitleIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_reminders_title_ios") }
   /// Upcoming
   internal static var screenNitroRemindersUpcomingIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_reminders_upcoming_ios") }
+  /// Bottom
+  internal static var screenNitroRoomWidgetBottomIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_room_widget_bottom_ios") }
+  /// Cover message editor
+  internal static var screenNitroRoomWidgetCoverComposerIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_room_widget_cover_composer_ios") }
+  /// Position
+  internal static var screenNitroRoomWidgetPositionIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_room_widget_position_ios") }
+  /// Size
+  internal static var screenNitroRoomWidgetSizeIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_room_widget_size_ios") }
+  /// Top
+  internal static var screenNitroRoomWidgetTopIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_room_widget_top_ios") }
   /// This app couldn’t be opened.
   internal static var screenNitroRoomWidgetsErrorIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_room_widgets_error_ios") }
   /// Loading app…
@@ -308,6 +336,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenRoomAudioTranscriptionWarningMessageIos: String { return UntranslatedL10n.tr("Untranslated", "screen_room_audio_transcription_warning_message_ios") }
   /// Send encrypted audio for transcription?
   internal static var screenRoomAudioTranscriptionWarningTitleIos: String { return UntranslatedL10n.tr("Untranslated", "screen_room_audio_transcription_warning_title_ios") }
+  /// Math messages can’t be edited on iOS yet. Use Element Desktop to edit this message.
+  internal static var screenRoomMathEditingUnsupportedIos: String { return UntranslatedL10n.tr("Untranslated", "screen_room_math_editing_unsupported_ios") }
   /// Tables can’t be edited on iOS yet. Use Element Desktop to edit this message.
   internal static var screenRoomTableEditingUnsupportedMessageIos: String { return UntranslatedL10n.tr("Untranslated", "screen_room_table_editing_unsupported_message_ios") }
   /// Edit on Desktop

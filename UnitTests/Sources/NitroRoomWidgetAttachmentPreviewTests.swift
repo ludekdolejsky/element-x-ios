@@ -11,14 +11,14 @@ import Testing
 
 final class NitroRoomWidgetAttachmentPreviewTests {
     private let root: URL
-
+    
     init() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
     }
-
+    
     isolated deinit { try? FileManager.default.removeItem(at: root) }
-
+    
     @Test("Both files live until the native preview is dismissed and are removed together")
     func editableFiles() throws {
         let scene = Data(#"{"type":"excalidraw","elements":[]}"#.utf8)
@@ -28,7 +28,7 @@ final class NitroRoomWidgetAttachmentPreviewTests {
         preview.cleanup()
         #expect(preview.mediaURLs.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
     }
-
+    
     @Test("The preview owns its file until dismissal and acknowledges presentation once")
     func presented() throws {
         var responses = [Bool]()
@@ -42,7 +42,7 @@ final class NitroRoomWidgetAttachmentPreviewTests {
         preview.cleanup()
         #expect(!FileManager.default.fileExists(atPath: preview.url.path))
     }
-
+    
     @Test("An unpresented request rejects the handoff and removes its file on release")
     func abandoned() throws {
         var responses = [Bool]()
@@ -53,7 +53,7 @@ final class NitroRoomWidgetAttachmentPreviewTests {
         #expect(responses == [false])
         #expect(!FileManager.default.fileExists(atPath: url.path))
     }
-
+    
     @Test("File preparation failure never acknowledges presentation or leaves partial data")
     func failedPreparation() throws {
         var responses = [Bool]()

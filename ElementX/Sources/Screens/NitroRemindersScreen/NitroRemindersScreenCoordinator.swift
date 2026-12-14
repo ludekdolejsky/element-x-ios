@@ -59,7 +59,7 @@ final class NitroRemindersScreenCoordinator: CoordinatorProtocol {
     func refresh() {
         viewModel.refresh()
     }
-
+    
     func show(room: NitroReminderRoom) {
         viewModel.show(room: room)
     }

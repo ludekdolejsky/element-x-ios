@@ -39,7 +39,6 @@ final class CompletionSuggestionService: CompletionSuggestionServiceProtocol {
     private let emojiItemsSubject = CurrentValueSubject<[NitroComposerEmoji], Never>([])
     
     private var cancellables = Set<AnyCancellable>()
-    
     private var updateMembersTask: Task<Void, Never>?
     
     init(roomProxy: JoinedRoomProxyProtocol,
@@ -91,7 +90,6 @@ final class CompletionSuggestionService: CompletionSuggestionServiceProtocol {
     
     func setSuggestionTrigger(_ suggestionTrigger: SuggestionTrigger?) {
         let isNewUserMention = suggestionTrigger?.type == .user && suggestionTriggerSubject.value?.type != .user
-        
         suggestionTriggerSubject.value = suggestionTrigger
         if suggestionTrigger?.type == .emoji {
             loadEmojiItemsIfNeeded()

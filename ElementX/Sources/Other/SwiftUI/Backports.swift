@@ -24,11 +24,20 @@ extension View {
     func backportSafeAreaBar(edge: VerticalEdge,
                              alignment: HorizontalAlignment = .center,
                              spacing: CGFloat? = nil,
+                             fallbackBackground: Color = .compound.bgCanvasDefault,
                              content: () -> some View) -> some View {
         if #available(iOS 26.0, *) {
             safeAreaBar(edge: edge, alignment: alignment, spacing: spacing, content: content)
         } else {
-            safeAreaInset(edge: edge, alignment: alignment, spacing: spacing) { content().background(Color.compound.bgCanvasDefault.ignoresSafeArea()) }
+            safeAreaInset(edge: edge, alignment: alignment, spacing: spacing) { content().background(fallbackBackground.ignoresSafeArea()) }
+        }
+    }
+    
+    @ViewBuilder func backportContainerCornerOffset(_ edges: Edge.Set, sizeToFit: Bool = false) -> some View {
+        if #available(iOS 26, *) {
+            containerCornerOffset(edges, sizeToFit: sizeToFit)
+        } else {
+            self
         }
     }
     
@@ -88,13 +97,12 @@ extension View {
 
 // MARK: iOS 27.1
 
-extension GeometryProxy {
-    /// The frames of any `ReservedRegion.division`s within the geometry.
-    nonisolated func backportReservedRegionsDivision(includeInactive: Bool) -> [CGRect] {
+extension EnvironmentValues {
+    var backportToolbarVerticalEdge: HorizontalEdge? {
         if #available(iOS 27.1, *) {
-            reservedRegions(kind: .division, options: includeInactive ? .includeInactive : []).map(\.frame)
+            toolbarVerticalEdge
         } else {
-            []
+            nil
         }
     }
 }

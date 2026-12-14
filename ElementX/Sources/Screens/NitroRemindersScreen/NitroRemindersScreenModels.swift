@@ -31,7 +31,7 @@ struct NitroRemindersScreenViewState: BindableState {
     var serverNow = Date()
     var filterRoomContext: NitroReminderRoom?
     var bindings: NitroRemindersScreenViewStateBindings
-
+    
     var rooms: [NitroReminderRoom] {
         var roomsByID = [String: NitroReminderRoom]()
         for room in knownRooms {
@@ -46,7 +46,7 @@ struct NitroRemindersScreenViewState: BindableState {
         }
         return roomsByID.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
-
+    
     var filteredReminders: [NitroReminder] {
         guard let selectedRoomID = bindings.selectedRoomID else { return reminders }
         return reminders.filter { $0.roomID == selectedRoomID }
@@ -104,7 +104,7 @@ struct NitroReminderRowPresentation: Equatable {
             ? UntranslatedL10n.actionOpenReminderRoomIos
             : UntranslatedL10n.actionOpenReminderMessageIos
     }
-
+    
     private static func codexMetadata(_ reminder: NitroReminder) -> String {
         var parts = [String]()
         if let recurrence = recurrenceDescription(reminder.recurrence) {
@@ -120,7 +120,7 @@ struct NitroReminderRowPresentation: Equatable {
         }
         return parts.joined(separator: " · ")
     }
-
+    
     private static func recurrenceDescription(_ recurrence: NitroReminderRecurrence?) -> String? {
         guard let recurrence else { return nil }
         let time = String(format: "%02d:%02d", recurrence.hour, recurrence.minute)
@@ -151,7 +151,7 @@ struct NitroReminderRowPresentation: Equatable {
         }
         return UntranslatedL10n.screenNitroRemindersUpcomingIos
     }
-
+    
     private static func formatted(_ date: Date) -> String {
         date.formatted(date: .abbreviated, time: .shortened)
     }

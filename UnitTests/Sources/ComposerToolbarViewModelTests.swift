@@ -240,6 +240,32 @@ final class ComposerToolbarViewModelTests {
         #expect(wysiwygViewModel.content.html == "<a href=\"https://matrix.to/#/%23room-alias:matrix.org\">#room-alias:matrix.org</a> ")
     }
     
+    @Test("A selected user suggestion is mentioned with a Matrix URI when configured, and the editor still treats it as a mention")
+    func selectedUserSuggestionAsURI() {
+        setUpViewModel(permalinkType: .uri)
+        let suggestion = SuggestionItem(suggestionType: .user(.init(id: "@test:matrix.org", displayName: "Test", avatarURL: nil)), range: .init(), rawSuggestionText: "")
+        viewModel.context.send(viewAction: .selectedSuggestion(suggestion))
+        
+        #expect(wysiwygViewModel.content.html == "<a href=\"matrix:u/test:matrix.org\">@test:matrix.org</a>\u{00A0}")
+        #expect(wysiwygViewModel.getMentionsState().userIds == ["@test:matrix.org"])
+    }
+    
+    @Test("A selected room suggestion is mentioned with a Matrix URI when configured, and the editor still treats it as a mention")
+    func selectedRoomSuggestionAsURI() {
+        setUpViewModel(permalinkType: .uri)
+        let suggestion = SuggestionItem(suggestionType: .room(.init(id: "!room:matrix.org",
+                                                                    canonicalAlias: "#room-alias:matrix.org",
+                                                                    name: "Room",
+                                                                    avatar: .room(id: "!room:matrix.org",
+                                                                                  name: "Room",
+                                                                                  avatarURL: nil))),
+                                        range: .init(), rawSuggestionText: "")
+        viewModel.context.send(viewAction: .selectedSuggestion(suggestion))
+        
+        #expect(wysiwygViewModel.content.html == "<a href=\"matrix:r/room-alias:matrix.org\">#room-alias:matrix.org</a>\u{00A0}")
+        #expect(wysiwygViewModel.getMentionsState().roomAliases == ["#room-alias:matrix.org"])
+    }
+    
     @Test
     func allUsersSuggestion() throws {
         let suggestion = SuggestionItem(suggestionType: .allUsers(.room(id: "", name: nil, avatarURL: nil)), range: .init(), rawSuggestionText: "")
@@ -307,9 +333,9 @@ final class ComposerToolbarViewModelTests {
         let customEmoji = try CustomEmoji(shortcode: "party\"",
                                           body: "A&B \"<>\"",
                                           imageURL: #require(URL(string: "mxc://example.org/party")))
-        let emoji = try EmojiPickerItem.customImage(.init(shortcode: customEmoji.shortcode,
-                                                          body: customEmoji.body,
-                                                          mediaSource: MediaSourceProxy(url: customEmoji.imageURL, mimeType: nil)))
+        let emoji = try ExpressionPickerItem.customImage(.init(shortcode: customEmoji.shortcode,
+                                                               body: customEmoji.body,
+                                                               mediaSource: MediaSourceProxy(url: customEmoji.imageURL, mimeType: nil)))
         let emojiProvider = ComposerTestEmojiProvider(categories: [])
         setupViewModel(emojiProvider: emojiProvider)
         let expectedHTML = #"<img data-mx-emoticon src="mxc://example.org/party" alt="A&amp;B &quot;&lt;&gt;&quot;" title="party&quot;" height="32" />"#
@@ -1180,6 +1206,27 @@ extension ComposerToolbarViewModelTests {
         #expect(intentionalMentions == IntentionalMentions(userIDs: ["@test:matrix.org"], atRoom: false))
     }
     
+    @Test("A user mention restored from a Matrix URI is sent as a mention")
+    func restoreUserMentionURIInPlainText() async throws {
+        viewModel.context.composerFormattingEnabled = false
+        let text = "Hello [TestName](matrix:u/test:matrix.org)!"
+        viewModel.process(timelineAction: .setText(plainText: text, htmlText: nil))
+        
+        let deferred = deferFulfillment(viewModel.actions) { action in
+            switch action {
+            case let .sendMessage(plainText, _, _, intentionalMentions):
+                // As of right now the markdown loses the display name when restored
+                return plainText == "Hello [@test:matrix.org](matrix:u/test:matrix.org)!" &&
+                    intentionalMentions == IntentionalMentions(userIDs: ["@test:matrix.org"], atRoom: false)
+            default:
+                return false
+            }
+        }
+        
+        viewModel.process(viewAction: .sendMessage)
+        try await deferred.fulfill()
+    }
+    
     @Test
     func restoreAllUsersMentionInPlainText() async throws {
         viewModel.context.composerFormattingEnabled = false
@@ -1556,6 +1603,7 @@ private extension ComposerToolbarViewModelTests {
     }
     
     private func setupViewModel(initialText: String? = nil,
+                                permalinkType: PermalinkType? = nil,
                                 loadDraftClosure: (() async -> Result<ComposerDraftProxy?, ComposerDraftServiceError>)? = nil,
                                 emojiProvider: EmojiProviderProtocol? = nil,
                                 isEncrypted: Bool = false,
@@ -1571,6 +1619,7 @@ private extension ComposerToolbarViewModelTests {
         
         let userSettings = UserSettings.mock()
         appSettings = userSettings.app
+        userSettings.app.permalinkType = permalinkType
         
         viewModel = ComposerToolbarViewModel(initialText: initialText,
                                              roomProxy: JoinedRoomProxyMock(.init(isEncrypted: isEncrypted,
@@ -1593,7 +1642,7 @@ private extension ComposerToolbarViewModelTests {
 extension ComposerToolbarViewModelTests {
     @Test("Sending a system emoji preserves its text without recording picker usage twice")
     func systemEmojiFromPicker() async throws {
-        let emoji = EmojiPickerItem.emoji("👋")
+        let emoji = ExpressionPickerItem.emoji("👋")
         let emojiProvider = ComposerTestEmojiProvider(categories: [])
         setupViewModel(emojiProvider: emojiProvider)
         let sent = deferFulfillment(viewModel.actions) { action in

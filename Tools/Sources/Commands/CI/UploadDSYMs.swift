@@ -21,9 +21,12 @@ struct UploadDSYMs: AsyncParsableCommand {
     
     @Option(help: "A file containing the Sentry authentication token. Defaults to SENTRY_AUTH_TOKEN_FILE; SENTRY_AUTH_TOKEN takes precedence.")
     var authTokenFile: String?
-
+    
     @Option(help: "The maximum number of upload attempts.")
     var maxRetries = 5
+    
+    @Option(help: "The base delay in seconds between upload attempts. Attempt n waits n × this value.")
+    var retryDelay = 30
     
     func run() async throws {
         let authToken = try loadAuthToken()
@@ -33,12 +36,12 @@ struct UploadDSYMs: AsyncParsableCommand {
             "--org", orgSlug,
             "--project", projectSlug,
             "--log-level", "info",
-            dsymPath,
+            dsymPath
         ]
         
         var lastError: Swift.Error?
         
-        for attempt in 1 ... maxRetries {
+        for attempt in 1...maxRetries {
             do {
                 logger.info("\n📡 Uploading dSYMs to Sentry (attempt \(attempt)/\(maxRetries))…\n")
                 try await CI.run(.name("sentry-cli"), arguments,
@@ -48,6 +51,12 @@ struct UploadDSYMs: AsyncParsableCommand {
             } catch {
                 lastError = error
                 logger.error("\n❌ Sentry upload attempt \(attempt) failed: \(error.localizedDescription)\n")
+                
+                if attempt < maxRetries {
+                    let delay = retryDelay * attempt
+                    logger.info("\n⏳ Waiting \(delay)s before retrying…\n")
+                    try await Task.sleep(for: .seconds(delay))
+                }
             }
         }
         
@@ -56,19 +65,18 @@ struct UploadDSYMs: AsyncParsableCommand {
             throw lastError
         }
     }
-
+    
     private func loadAuthToken() throws -> String {
         let environment = ProcessInfo.processInfo.environment
         if let authToken = environment["SENTRY_AUTH_TOKEN"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !authToken.isEmpty
-        {
+           !authToken.isEmpty {
             return authToken
         }
-
+        
         guard let authTokenFile = authTokenFile ?? environment["SENTRY_AUTH_TOKEN_FILE"] else {
             throw ValidationError("Set SENTRY_AUTH_TOKEN or provide an authentication token file.")
         }
-
+        
         let authToken = try String(contentsOfFile: authTokenFile, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !authToken.isEmpty else {

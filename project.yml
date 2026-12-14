@@ -9,6 +9,7 @@ fileGroups:
 - app.yml
 
 options:
+  projectFileFormat: xcproj
   groupSortPosition: bottom
   createIntermediateGroups: true
   deploymentTarget:
@@ -51,7 +52,7 @@ settings:
   ENABLE_BITCODE: false
   APP_NAME: ElementX
   KEYCHAIN_ACCESS_GROUP_IDENTIFIER: "$(DEVELOPMENT_TEAM).$(BASE_BUNDLE_IDENTIFIER)"
-  MARKETING_VERSION: 26.12.0
+  MARKETING_VERSION: 26.12.1
   CURRENT_PROJECT_VERSION: 1
   SUPPORTS_MACCATALYST: false
   ARCHS: arm64
@@ -74,8 +75,8 @@ include:
 packages:
   # Element/Matrix dependencies
   MatrixRustSDK:
-    # Upstream components baseline: 26.12.01
-    # Nitro SDK: ludekdolejsky/matrix-rust-sdk-nitro@4142bc8a41435f8445e8595769753e59221f30ba
+    # Upstream components baseline: 26.12.11; merged upstream SDK through 2026-12-14.
+    # Nitro SDK: ludekdolejsky/matrix-rust-sdk-nitro@bac5687ca38dccd273ab8439b9d6b6224c3b6b1c
     path: matrix-rust-components-swift
   Compound:
     path: compound-ios
@@ -83,14 +84,14 @@ packages:
     path: Components/BuildExtensions
   AnalyticsEvents:
     url: https://github.com/matrix-org/matrix-analytics-events
-    exactVersion: 0.38.0
+    exactVersion: 0.39.0
     # path: ../matrix-analytics-events
   EmbeddedElementCall:
     url: https://github.com/element-hq/element-call-swift # WebView implementation
-    exactVersion: 0.28.2
+    exactVersion: 0.30.1
   ElementCall:
     url: https://github.com/element-hq/element-call-ios # Native implementation
-    exactVersion: 0.2.0
+    exactVersion: 0.3.1
     # path: ../element-call-ios
   Emojibase:
     url: https://github.com/matrix-org/emojibase-bindings
@@ -133,7 +134,7 @@ packages:
     exactVersion: 4.2.2
   Kingfisher:
     url: https://github.com/onevcat/Kingfisher
-    exactVersion: 8.15.0
+    exactVersion: 8.16.0
   KZFileWatchers:
     url: https://github.com/krzysztofzablocki/KZFileWatchers
     exactVersion: 1.2.0
@@ -148,13 +149,13 @@ packages:
     exactVersion: 3.1.1
   MapLibre:
     url: https://github.com/maplibre/maplibre-gl-native-distribution
-    exactVersion: 7.0.0
+    exactVersion: 7.1.0
   PostHog:
     url: https://github.com/PostHog/posthog-ios
-    exactVersion: 3.94.3
+    exactVersion: 3.98.2
   Sentry:
     url: https://github.com/getsentry/sentry-apple-binaries
-    exactVersion: 9.33.0
+    exactVersion: 9.36.0
   SnapshotTesting:
     url: https://github.com/pointfreeco/swift-snapshot-testing
     exactVersion: 1.19.7
@@ -163,7 +164,7 @@ packages:
     exactVersion: 3.5.5
   SwiftSoup:
     url: https://github.com/scinfu/SwiftSoup.git
-    exactVersion: 2.14.3
+    exactVersion: 2.14.4
   SwiftState:
     url: https://github.com/ReactKit/SwiftState
     exactVersion: 6.0.1

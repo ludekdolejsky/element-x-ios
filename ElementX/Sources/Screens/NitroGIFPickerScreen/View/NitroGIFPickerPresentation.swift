@@ -10,7 +10,7 @@ import SwiftUI
 struct NitroGIFPickerPresentation: View {
     @State private var viewModel: NitroGIFPickerScreenViewModel
     let onAction: (NitroGIFPickerScreenViewModelAction) -> Void
-
+    
     init(configuration: NitroGIFConfiguration,
          userID: String,
          onAction: @escaping (NitroGIFPickerScreenViewModelAction) -> Void) {
@@ -18,7 +18,7 @@ struct NitroGIFPickerPresentation: View {
                                                                        service: NitroGIFService(configuration: configuration)))
         self.onAction = onAction
     }
-
+    
     var body: some View {
         NitroGIFPickerScreen(context: viewModel.context)
             .onReceive(viewModel.actionsPublisher, perform: onAction)

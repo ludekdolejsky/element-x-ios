@@ -27,7 +27,7 @@ struct NitroGIFPickerScreenViewState: BindableState {
     var isDownloading = false
     var isShowingRecents = false
     var bindings = NitroGIFPickerScreenViewStateBindings()
-
+    
     var resultSectionTitle: String {
         if !activeQuery.isEmpty {
             UntranslatedL10n.screenNitroGifResultsIos

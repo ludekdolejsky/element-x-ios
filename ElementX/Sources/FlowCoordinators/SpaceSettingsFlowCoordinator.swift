@@ -215,7 +215,8 @@ final class SpaceSettingsFlowCoordinator: FlowCoordinatorProtocol {
                                                                          analyticsService: flowParameters.analytics,
                                                                          userIndicatorController: flowParameters.userIndicatorController,
                                                                          notificationSettings: flowParameters.userSession.clientProxy.notificationSettings,
-                                                                         attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder())))
+                                                                         attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                                          permalinkBuilder: PermalinkBuilder(userSettings: flowParameters.userSession.userSettings))))
         
         var leftRoom = false
         coordinator.actions.sink { [weak self] action in

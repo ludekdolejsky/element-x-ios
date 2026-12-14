@@ -98,18 +98,18 @@ struct NitroReminderServiceTests {
         #expect(json["status"] as? String == "upcoming")
         #expect(json["room_id"] == nil)
     }
-
+    
     @Test
     func listsRemindersForRoom() async throws {
         let fixture = try MockNitroReminderURLProtocol.makeFixture(statusCode: 200,
                                                                    data: Data(#"{"ok":true,"now_ts":1700000100,"reminders":[]}"#.utf8))
         defer { fixture.remove() }
         let service = NitroReminderService(baseURL: fixture.baseURL, urlSession: makeURLSession())
-
+        
         _ = try await service.reminders(filter: .due,
                                         roomID: "!room:example.org",
                                         authentication: authentication).get()
-
+        
         let body = try #require(fixture.lastRequest?.httpBody)
         let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
         #expect(json["status"] as? String == "due")
@@ -196,14 +196,14 @@ struct NitroReminderServiceTests {
         let fixture = try MockNitroReminderURLProtocol.makeFixture(statusCode: 200, data: data)
         defer { fixture.remove() }
         let service = NitroReminderService(baseURL: fixture.baseURL, urlSession: makeURLSession())
-
+        
         let result = try await service.reminders(filter: .upcoming, roomID: nil, authentication: authentication).get()
         let reminder = try #require(result.reminders.first)
-
+        
         #expect(reminder.actionKind == .notify)
         #expect(reminder.executionStatus == nil)
     }
-
+    
     @Test
     func updatesCodexReminderPrompt() async throws {
         let data = Data(#"""
@@ -234,11 +234,11 @@ struct NitroReminderServiceTests {
         let fixture = try MockNitroReminderURLProtocol.makeFixture(statusCode: 200, data: data)
         defer { fixture.remove() }
         let service = NitroReminderService(baseURL: fixture.baseURL, urlSession: makeURLSession())
-
+        
         let reminder = try await service.updatePrompt(reminderID: "codex-reminder-1",
                                                       prompt: "Revised instructions",
                                                       authentication: authentication).get()
-
+        
         #expect(reminder.prompt == "Revised instructions")
         #expect(reminder.promptUpdatedTimestamp == 1_700_000_100)
         let request = try #require(fixture.lastRequest)
@@ -247,7 +247,7 @@ struct NitroReminderServiceTests {
         let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
         #expect(json["prompt"] as? String == "Revised instructions")
     }
-
+    
     @Test
     func includesBackendErrorMessage() async throws {
         let fixture = try MockNitroReminderURLProtocol.makeFixture(statusCode: 400,

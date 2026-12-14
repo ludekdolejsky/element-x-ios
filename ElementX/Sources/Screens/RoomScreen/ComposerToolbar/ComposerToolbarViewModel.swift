@@ -29,6 +29,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     private let draftService: ComposerDraftServiceProtocol
     private let emojiProvider: EmojiProviderProtocol?
     private let userSettings: UserSettings
+    private let permalinkBuilder: PermalinkBuilder
     private var identityPinningViolations = [String: RoomMemberProxyProtocol]()
     private var preservedCustomEmojis = [CustomEmoji]()
     
@@ -80,7 +81,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
          analyticsService: AnalyticsServiceProtocol,
          composerDraftService: ComposerDraftServiceProtocol,
          emojiProvider: EmojiProviderProtocol? = nil,
-         nitroTasksEnabled: Bool = false) {
+         nitroTasksEnabled: Bool = false,
+         imagePackProvider: ImagePackProviderProtocol? = nil) {
         self.initialText = initialText
         self.wysiwygViewModel = wysiwygViewModel
         self.completionSuggestionService = completionSuggestionService
@@ -90,9 +92,10 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         self.emojiProvider = emojiProvider
         self.userSettings = userSettings
         let roomInfo = roomProxy.infoPublisher.value
+        permalinkBuilder = PermalinkBuilder(userSettings: userSettings)
         
         mentionBuilder = MentionBuilder()
-        attributedStringBuilder = AttributedStringBuilder(cacheKey: "Composer", mentionBuilder: mentionBuilder)
+        attributedStringBuilder = AttributedStringBuilder(cacheKey: "Composer", mentionBuilder: mentionBuilder, permalinkBuilder: permalinkBuilder)
         
         super.init(initialViewState: ComposerToolbarViewState(wysiwygViewModel: wysiwygViewModel,
                                                               isRoomEncrypted: roomInfo.isEncrypted,
@@ -107,6 +110,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 self?.process(viewAction: .sendMessage)
             }
         ]
+        
+        loadStickerPacks(from: imagePackProvider)
         
         roomProxy.infoPublisher
             .map(\.isEncrypted)
@@ -234,7 +239,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         saveDraft()
     }
     
-    func sendEmoji(_ emoji: EmojiPickerItem) {
+    func sendEmoji(_ emoji: ExpressionPickerItem) {
         guard state.canSendStandaloneEmoji else { return }
         
         if case .customImage(let image) = emoji {
@@ -801,7 +806,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     private func handleSuggestion(_ suggestion: SuggestionItem) {
         switch suggestion.suggestionType {
         case let .user(user):
-            guard let url = try? URL(string: matrixToUserPermalink(userId: user.id)) else {
+            guard let url = permalinkBuilder.fromUserID(user.id) else {
                 MXLog.error("Could not build user permalink")
                 return
             }
@@ -829,7 +834,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                                                        length: 0)
             }
         case let .room(room):
-            guard let url = try? URL(string: matrixToRoomAliasPermalink(roomAlias: room.canonicalAlias)) else {
+            guard let url = permalinkBuilder.fromRoomAlias(room.canonicalAlias) else {
                 MXLog.error("Could not build alias permalink")
                 return
             }
@@ -953,6 +958,14 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         }
     }
     
+    private func loadStickerPacks(from provider: ImagePackProviderProtocol?) {
+        guard let provider else { return }
+        Task { [weak self] in
+            guard case let .success(packs) = await provider.imagePacks() else { return }
+            self?.state.hasStickerPacks = packs.contains { $0.isStickerPack && !$0.images.isEmpty }
+        }
+    }
+    
     private func setPlainComposerText(_ text: String) {
         let attributedString = NSMutableAttributedString(string: text)
         
@@ -992,16 +1005,22 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     }
     
     private func parseUserMentionsMarkdown(_ text: String, callback: (NSRange, URL) -> Void) {
-        let pattern = #"\[(.*?)\]\(https://matrix\.to/#/(@.*?)\)"#
+        let pattern = #"\[(.*?)\]\((https://matrix\.to/#/@.*?|matrix:u/.*?)\)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
         
         let nsText = text as NSString
         let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
         for match in matches.sorted(by: { $0.range.length > $1.range.length }) {
+            // Extract the full range and URL
             guard match.numberOfRanges == 3 else { continue }
-            let userID = nsText.substring(with: match.range(at: 2))
-            if let url = URL(string: "https://matrix.to/#/\(userID)") {
-                callback(match.range(at: 0), url)
+            
+            let urlRange = match.range(at: 2)
+            let fullRange = match.range(at: 0)
+            
+            let urlString = nsText.substring(with: urlRange)
+            
+            if let url = URL(string: urlString) {
+                callback(fullRange, url)
             }
         }
     }

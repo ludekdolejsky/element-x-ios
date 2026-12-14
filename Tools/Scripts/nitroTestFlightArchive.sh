@@ -29,6 +29,13 @@ if [[ -e $archive_path ]]; then
     exit 2
 fi
 
+xcodegen_version=$(xcodegen --version)
+if [[ ! $xcodegen_version =~ ([0-9]+)\.([0-9]+) ]] ||
+    (( BASH_REMATCH[1] < 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] < 48) )); then
+    echo "XcodeGen 2.48 or later is required for the upstream JSON project format." >&2
+    exit 2
+fi
+
 if [[ ! -f $authentication_key_path ]]; then
     echo "App Store Connect authentication key not found: $authentication_key_path" >&2
     exit 2
@@ -54,6 +61,18 @@ if [[ $actual_matrix_rust_sdk_revision != "$expected_matrix_rust_sdk_revision" ]
     echo "Matrix Rust SDK revision mismatch." >&2
     echo "Expected: $expected_matrix_rust_sdk_revision" >&2
     echo "Actual:   $actual_matrix_rust_sdk_revision" >&2
+    exit 2
+fi
+
+# Regenerate the project after merging upstream so the Nitro variant overrides
+# cannot be replaced by upstream's checked-in project configuration.
+(
+    cd "$repository_root"
+    xcodegen generate
+)
+if [[ ! -f $repository_root/ElementX.xcodeproj/project.xcproj ||
+      -f $repository_root/ElementX.xcodeproj/project.pbxproj ]]; then
+    echo "Expected only project.xcproj after generation; check for an obsolete project.pbxproj." >&2
     exit 2
 fi
 
@@ -87,7 +106,7 @@ mkdir -p "$build_directory" "$derived_data_path"
     cargo xtask swift build-framework \
         --release \
         --target=aarch64-apple-ios \
-        --ios-deployment-target=18.0
+        --ios-deployment-target=18.5
 )
 
 cd "$repository_root"

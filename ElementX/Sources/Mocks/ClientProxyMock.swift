@@ -129,6 +129,7 @@ extension ClientProxyMock {
         
         spaceService = SpaceServiceProxyMock(configuration.spaceServiceConfiguration)
         linkNewDeviceServiceReturnValue = LinkNewDeviceServiceMock(.init())
+        urlPreviewForReturnValue = .success(.init(siteName: "Element", title: "Element", description: "Secure collaboration and messaging", imageURL: nil))
         
         let capabilities = HomeserverCapabilitiesProxyMock()
         capabilities.canChangeAvatarReturnValue = configuration.canChangeAvatar
@@ -185,5 +186,7 @@ extension ClientProxyMock {
         storeSizesReturnValue = .success(.init(cryptoStore: 1, stateStore: 9, eventCacheStore: 8, mediaStore: 6, searchIndex: 5))
         
         configurePresenceSendImmediatelyReturnValue = .success(())
+        
+        fetchRetentionConfigurationReturnValue = .success(())
     }
 }

@@ -11,14 +11,14 @@ import Testing
 
 final class NitroSketchPNGUploadTests {
     private let root: URL
-
+    
     init() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
     }
-
+    
     isolated deinit { try? FileManager.default.removeItem(at: root) }
-
+    
     @Test("Sketchbook preserves an actual Excalidraw PNG while ordinary uploads remain optimized", arguments: [false, true])
     func processing(preservesSketchPNG: Bool) async throws {
         let original = try #require(Data(base64Encoded: Self.editablePNG))
@@ -43,7 +43,7 @@ final class NitroSketchPNGUploadTests {
         #expect(UIImage(contentsOfFile: thumbnail.path) != nil)
         #expect(try Data(contentsOf: input) == original)
     }
-
+    
     // Produced by the browser round-trip test using Excalidraw's public PNG export.
     private static let editablePNG =
         "iVBORw0KGgoAAAANSUhEUgAAAIwAAACMCAYAAACuwEE+AAALd0lEQVR4AeycfUxObxjHr9vP27zMHzZ/+IPNZrEsQ5mXUmRlpagQ" +

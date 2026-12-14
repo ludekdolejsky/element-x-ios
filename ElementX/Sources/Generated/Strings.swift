@@ -88,6 +88,8 @@ internal nonisolated enum L10n {
   internal static var a11yJumpToUnread: String { return L10n.tr("Localizable", "a11y_jump_to_unread") }
   /// Jump to first unread message
   internal static var a11yJumpToUnreadMessages: String { return L10n.tr("Localizable", "a11y_jump_to_unread_messages") }
+  /// Link
+  internal static var a11yLink: String { return L10n.tr("Localizable", "a11y_link") }
   /// Mentions only
   internal static var a11yNotificationsMentionsOnly: String { return L10n.tr("Localizable", "a11y_notifications_mentions_only") }
   /// Muted
@@ -166,6 +168,10 @@ internal nonisolated enum L10n {
   }
   /// Send files
   internal static var a11ySendFiles: String { return L10n.tr("Localizable", "a11y_send_files") }
+  /// Send sticker: %1$@
+  internal static func a11ySendSticker(_ p1: Any) -> String {
+    return L10n.tr("Localizable", "a11y_send_sticker", String(describing: p1))
+  }
   /// Sender location
   internal static var a11ySenderLocation: String { return L10n.tr("Localizable", "a11y_sender_location") }
   /// Time limited action required, you have one minute to verify
@@ -186,6 +192,8 @@ internal nonisolated enum L10n {
   internal static var a11yStateExpanded: String { return L10n.tr("Localizable", "a11y_state_expanded") }
   /// Status
   internal static var a11yStatus: String { return L10n.tr("Localizable", "a11y_status") }
+  /// Jumped to newest message
+  internal static var a11yTimelineJumpedToBottom: String { return L10n.tr("Localizable", "a11y_timeline_jumped_to_bottom") }
   /// Tombstoned room
   internal static var a11yTombstonedRoom: String { return L10n.tr("Localizable", "a11y_tombstoned_room") }
   /// User menu
@@ -448,6 +456,8 @@ internal nonisolated enum L10n {
   internal static var actionTranslate: String { return L10n.tr("Localizable", "action_translate") }
   /// Try again
   internal static var actionTryAgain: String { return L10n.tr("Localizable", "action_try_again") }
+  /// Undo
+  internal static var actionUndo: String { return L10n.tr("Localizable", "action_undo") }
   /// Unpin
   internal static var actionUnpin: String { return L10n.tr("Localizable", "action_unpin") }
   /// Video call
@@ -602,6 +612,8 @@ internal nonisolated enum L10n {
   internal static var commonFileDeleted: String { return L10n.tr("Localizable", "common_file_deleted") }
   /// File saved
   internal static var commonFileSaved: String { return L10n.tr("Localizable", "common_file_saved") }
+  /// Forever
+  internal static var commonForever: String { return L10n.tr("Localizable", "common_forever") }
   /// Forward message
   internal static var commonForwardMessage: String { return L10n.tr("Localizable", "common_forward_message") }
   /// Forward to
@@ -638,6 +650,8 @@ internal nonisolated enum L10n {
   internal static var commonLeavingSpace: String { return L10n.tr("Localizable", "common_leaving_space") }
   /// Line copied to clipboard
   internal static var commonLineCopiedToClipboard: String { return L10n.tr("Localizable", "common_line_copied_to_clipboard") }
+  /// Link
+  internal static var commonLink: String { return L10n.tr("Localizable", "common_link") }
   /// Link copied to clipboard
   internal static var commonLinkCopiedToClipboard: String { return L10n.tr("Localizable", "common_link_copied_to_clipboard") }
   /// Link new device
@@ -870,6 +884,8 @@ internal nonisolated enum L10n {
   internal static var commonStartingChat: String { return L10n.tr("Localizable", "common_starting_chat") }
   /// Sticker
   internal static var commonSticker: String { return L10n.tr("Localizable", "common_sticker") }
+  /// Stickers
+  internal static var commonStickers: String { return L10n.tr("Localizable", "common_stickers") }
   /// Success
   internal static var commonSuccess: String { return L10n.tr("Localizable", "common_success") }
   /// Suggested
@@ -2210,6 +2226,10 @@ internal nonisolated enum L10n {
   internal static var screenLabsEnableKnocking: String { return L10n.tr("Localizable", "screen_labs_enable_knocking") }
   /// Users can request access to a room that is not open for anyone to join. Stable on mobile, web implementation exists but is experimental.
   internal static var screenLabsEnableKnockingDescription: String { return L10n.tr("Localizable", "screen_labs_enable_knocking_description") }
+  /// Enable native Element Call
+  internal static var screenLabsEnableNativeCalls: String { return L10n.tr("Localizable", "screen_labs_enable_native_calls") }
+  /// Get the latest calling features and an updated interface developed specifically for iOS.
+  internal static var screenLabsEnableNativeCallsDescriptionIos: String { return L10n.tr("Localizable", "screen_labs_enable_native_calls_description_ios") }
   /// Enable thread replies
   internal static var screenLabsEnableThreads: String { return L10n.tr("Localizable", "screen_labs_enable_threads") }
   /// The app will restart to apply this change.
@@ -2410,6 +2430,18 @@ internal nonisolated enum L10n {
   internal static var screenMediaPickerErrorFailedSelection: String { return L10n.tr("Localizable", "screen_media_picker_error_failed_selection") }
   /// Draw
   internal static var screenMediaUploadPreviewA11yDraw: String { return L10n.tr("Localizable", "screen_media_upload_preview_a11y_draw") }
+  /// Blur
+  internal static var screenMediaUploadPreviewA11yMarkupBlur: String { return L10n.tr("Localizable", "screen_media_upload_preview_a11y_markup_blur") }
+  /// Pick a colour
+  internal static var screenMediaUploadPreviewA11yMarkupColor: String { return L10n.tr("Localizable", "screen_media_upload_preview_a11y_markup_color") }
+  /// Draw on image
+  internal static var screenMediaUploadPreviewA11yMarkupOpen: String { return L10n.tr("Localizable", "screen_media_upload_preview_a11y_markup_open") }
+  /// Regular pen
+  internal static var screenMediaUploadPreviewA11yMarkupPenRegular: String { return L10n.tr("Localizable", "screen_media_upload_preview_a11y_markup_pen_regular") }
+  /// Thick pen
+  internal static var screenMediaUploadPreviewA11yMarkupPenThick: String { return L10n.tr("Localizable", "screen_media_upload_preview_a11y_markup_pen_thick") }
+  /// Thin pen
+  internal static var screenMediaUploadPreviewA11yMarkupPenThin: String { return L10n.tr("Localizable", "screen_media_upload_preview_a11y_markup_pen_thin") }
   /// Captions might not be visible to people using older apps.
   internal static var screenMediaUploadPreviewCaptionWarning: String { return L10n.tr("Localizable", "screen_media_upload_preview_caption_warning") }
   /// Tap to change the video upload quality
@@ -3040,6 +3072,8 @@ internal nonisolated enum L10n {
   internal static var screenRoomDetailsLeaveRoomTitle: String { return L10n.tr("Localizable", "screen_room_details_leave_room_title") }
   /// Media and files
   internal static var screenRoomDetailsMediaGalleryTitle: String { return L10n.tr("Localizable", "screen_room_details_media_gallery_title") }
+  /// Message retention
+  internal static var screenRoomDetailsMessageRetentionTitle: String { return L10n.tr("Localizable", "screen_room_details_message_retention_title") }
   /// Custom
   internal static var screenRoomDetailsNotificationModeCustom: String { return L10n.tr("Localizable", "screen_room_details_notification_mode_custom") }
   /// Default
@@ -3266,6 +3300,10 @@ internal nonisolated enum L10n {
   internal static var screenRoomSelectErrorCannotLoadRooms: String { return L10n.tr("Localizable", "screen_room_select_error_cannot_load_rooms") }
   /// Search chats…
   internal static var screenRoomSelectSearchPlaceholder: String { return L10n.tr("Localizable", "screen_room_select_search_placeholder") }
+  /// Plural format key: "%#@COUNT@"
+  internal static func screenRoomSelectSentToast(_ p1: Int) -> String {
+    return L10n.tr("Localizable", "screen_room_select_sent_toast", p1)
+  }
   /// Plural format key: "%#@COUNT@"
   internal static func screenRoomSelectionCount(_ p1: Int) -> String {
     return L10n.tr("Localizable", "screen_room_selection_count", p1)

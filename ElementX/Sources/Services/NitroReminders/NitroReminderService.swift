@@ -204,7 +204,7 @@ nonisolated struct NitroReminderService: NitroReminderServiceProtocol {
                                                                             action: "snooze")
         return result.map(\.reminder)
     }
-
+    
     func updatePrompt(reminderID: String,
                       prompt: String,
                       authentication: NitroReminderAuthentication) async -> Result<NitroReminder, NitroReminderError> {

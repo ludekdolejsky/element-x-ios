@@ -10,11 +10,11 @@ import Foundation
 import Testing
 
 struct NitroReminderCreateScreenViewModelTests {
-    @Test
-    func createsDefaultTwentyMinuteReminder() async throws {
+    @Test("The default reminder preserves its source event permalink")
+    func defaultReminder() async throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let roomProxy = JoinedRoomProxyMock(.init(id: "!room:example.org", name: "Nitro team"))
-        roomProxy.matrixToEventPermalinkReturnValue = .success("https://matrix.to/#/!room:example.org/$event:example.org")
+        roomProxy.eventPermalinkReturnValue = try .success(#require(URL(string: "https://matrix.to/#/!room:example.org/$event:example.org")))
         let clientProxy = NitroClientProxyMock(homeserver: "https://matrix.example.org")
         clientProxy.requestOpenIDTokenReturnValue = .success(.init(accessToken: "secret-token",
                                                                    tokenType: "Bearer",
@@ -48,8 +48,8 @@ struct NitroReminderCreateScreenViewModelTests {
         #expect(schedule.label == "in 20 minutes")
     }
     
-    @Test
-    func rejectsPastCustomDate() async throws {
+    @Test("Past custom reminder times are rejected before making a request")
+    func pastCustomDate() async throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let clientProxy = NitroClientProxyMock(homeserver: "https://matrix.example.org")
         let reminderService = NitroReminderServiceMock()

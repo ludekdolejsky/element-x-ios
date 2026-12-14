@@ -11,21 +11,21 @@ import Testing
 
 final class NitroSketchDraftStoreTests {
     private let root: URL
-
+    
     init() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
     }
-
+    
     isolated deinit { try? FileManager.default.removeItem(at: root) }
-
+    
     @Test("Large scenes round trip through the widget envelope and encrypted storage")
     func largeDraft() async throws {
         let scene = #"{"type":"excalidraw","elements":[],"padding":""# + String(repeating: "a", count: 3 * 1024 * 1024) + #""}"#
         let store = NitroSketchDraftStore(storageDirectory: root, passphrase: Data([1]))
         #expect(try await store.load(roomID: "room") == "")
         let envelope: [String: Any] = ["api": "fromWidget", "widgetId": "com.nitrovery.sketchbook", "action": NitroSketchDraftStore.action,
-                                     "requestId": "large", "data": ["operation": "save", "scene": scene]]
+                                       "requestId": "large", "data": ["operation": "save", "scene": scene]]
         let request = try #require(String(data: JSONSerialization.data(withJSONObject: envelope), encoding: .utf8))
         let reply = await store.handle(request, roomID: "room")
         #expect(reply?.contains("saved") == true)
@@ -35,7 +35,7 @@ final class NitroSketchDraftStoreTests {
         }
         #expect(try await store.load(roomID: "room") == scene)
     }
-
+    
     @Test("A draft survives store recreation without exposing plaintext or leaking into another room")
     func persistence() async throws {
         let scene = #"{"type":"excalidraw","elements":[],"secret":"draft text"}"#
@@ -49,7 +49,7 @@ final class NitroSketchDraftStoreTests {
         #expect(files.count == 1)
         #expect(try Data(contentsOf: files[0]).range(of: Data("draft text".utf8)) == nil)
     }
-
+    
     @Test("A different account key cannot decrypt or overwrite a draft by loading it")
     func accountKey() async throws {
         let scene = #"{"type":"excalidraw","elements":[]}"#
@@ -59,7 +59,7 @@ final class NitroSketchDraftStoreTests {
         await #expect(throws: (any Error).self) { try await other.load(roomID: "room") }
         #expect(try await store.load(roomID: "room") == scene)
     }
-
+    
     @Test("Rejected drafts preserve the last valid snapshot")
     func invalidSave() async throws {
         let scene = #"{"type":"excalidraw","elements":[]}"#
@@ -68,7 +68,7 @@ final class NitroSketchDraftStoreTests {
         await #expect(throws: (any Error).self) { try await store.save("invalid", roomID: "room") }
         #expect(try await store.load(roomID: "room") == scene)
     }
-
+    
     @Test("Header mode preserves the widget context and returns to a usable split view")
     func panelModes() {
         let panel = NitroRoomWidgetPanelController()

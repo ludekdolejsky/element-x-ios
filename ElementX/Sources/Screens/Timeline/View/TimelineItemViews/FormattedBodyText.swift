@@ -44,7 +44,7 @@ struct FormattedBodyText: View {
         
         return adjustedAttributedString
     }
-
+    
     private var attributedComponents: [AttributedStringBuilderComponent] {
         _ = mathRevision
         return NitroMathLayout.promotingWideInline(in: mathInput,
@@ -332,7 +332,7 @@ struct FormattedBodyText: View {
 // MARK: - Previews
 
 struct FormattedBodyText_Previews: PreviewProvider, TestablePreview {
-    static let attributedStringBuilder = AttributedStringBuilder(cacheKey: "FormattedBodyText", mentionBuilder: MentionBuilder())
+    static let attributedStringBuilder = AttributedStringBuilder(cacheKey: "FormattedBodyText", mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
     static var previews: some View {
         htmlFixtures
         

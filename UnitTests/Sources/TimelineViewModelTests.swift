@@ -303,7 +303,7 @@ final class TimelineViewModelTests {
                                           appMediator: AppMediatorMock(.init()),
                                           analyticsService: AnalyticsServiceMock(.init()),
                                           emojiProvider: EmojiProvider(userSettings: .mock()),
-                                          linkMetadataProvider: LinkMetadataProvider(),
+                                          linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                                           timelineControllerFactory: TimelineControllerFactoryMock(.init()))
         return (viewModel, roomProxy, timelineProxy, timelineController)
     }
@@ -328,7 +328,7 @@ final class TimelineViewModelTests {
                                           appMediator: AppMediatorMock(.init()),
                                           analyticsService: AnalyticsServiceMock(.init()),
                                           emojiProvider: EmojiProvider(userSettings: .mock()),
-                                          linkMetadataProvider: LinkMetadataProvider(),
+                                          linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                                           timelineControllerFactory: TimelineControllerFactoryMock(.init()))
         
         let deferred = deferFulfillment(viewModel.context.$viewState) { value in
@@ -352,7 +352,7 @@ final class TimelineViewModelTests {
                                           appMediator: AppMediatorMock(.init()),
                                           analyticsService: AnalyticsServiceMock(.init()),
                                           emojiProvider: EmojiProvider(userSettings: .mock()),
-                                          linkMetadataProvider: LinkMetadataProvider(),
+                                          linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                                           timelineControllerFactory: TimelineControllerFactoryMock(.init()))
         
         var deferred = deferFulfillment(viewModel.context.$viewState) { value in
@@ -388,7 +388,7 @@ final class TimelineViewModelTests {
                                           appMediator: AppMediatorMock(.init()),
                                           analyticsService: AnalyticsServiceMock(.init()),
                                           emojiProvider: EmojiProvider(userSettings: .mock()),
-                                          linkMetadataProvider: LinkMetadataProvider(),
+                                          linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                                           timelineControllerFactory: TimelineControllerFactoryMock(.init()))
         
         var deferredState = deferFulfillment(viewModel.context.$viewState) { value in
@@ -424,7 +424,7 @@ final class TimelineViewModelTests {
                                           appMediator: AppMediatorMock(.init()),
                                           analyticsService: AnalyticsServiceMock(.init()),
                                           emojiProvider: EmojiProvider(userSettings: .mock()),
-                                          linkMetadataProvider: LinkMetadataProvider(),
+                                          linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                                           timelineControllerFactory: TimelineControllerFactoryMock(.init()))
         
         var deferredState = deferFulfillment(viewModel.context.$viewState) { value in
@@ -466,7 +466,7 @@ final class TimelineViewModelTests {
                                           appMediator: AppMediatorMock(.init()),
                                           analyticsService: AnalyticsServiceMock(.init()),
                                           emojiProvider: EmojiProvider(userSettings: .mock()),
-                                          linkMetadataProvider: LinkMetadataProvider(),
+                                          linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                                           timelineControllerFactory: TimelineControllerFactoryMock(.init()))
         #expect(configuration.pinnedEventIDs == viewModel.context.viewState.pinnedEventIDs)
         
@@ -494,7 +494,7 @@ final class TimelineViewModelTests {
                                           appMediator: AppMediatorMock(.init()),
                                           analyticsService: AnalyticsServiceMock(.init()),
                                           emojiProvider: EmojiProvider(userSettings: .mock()),
-                                          linkMetadataProvider: LinkMetadataProvider(),
+                                          linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                                           timelineControllerFactory: TimelineControllerFactoryMock(.init()))
         
         var deferred = deferFulfillment(viewModel.context.$viewState) { value in
@@ -520,7 +520,7 @@ final class TimelineViewModelTests {
     @Test("Message previews use the native custom emoji accessibility text")
     func customEmojiMessagePreview() throws {
         let viewModel = makeViewModel(timelineController: TimelineControllerMock(.init()))
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let formattedBody = try #require(builder.fromHTML("Before <img data-mx-emoticon src=\"mxc://example.org/meatspin\" alt=\"Meatspin\" title=\"meatspin\" height=\"32\" /> after"))
         
         let preview = viewModel.context.viewState.buildMessagePreview(formattedBody: formattedBody,
@@ -1134,6 +1134,30 @@ final class TimelineViewModelTests {
         #expect(userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title == L10n.errorCameraUnavailable)
     }
     
+    @Test("A sticker picked from the sticker picker is sent to the timeline")
+    func sendSticker() async throws {
+        let sticker = try ImagePack.Image(shortcode: "cat", body: "A cat",
+                                          mediaSource: MediaSourceProxy(url: #require(URL(string: "mxc://example.org/cat")), mimeType: nil))
+        let timelineController = TimelineControllerMock(.init())
+        let viewModel = makeViewModel(timelineController: timelineController)
+        
+        let deferred = deferFulfillment(viewModel.actions) { action in
+            guard case .displayExpressionPicker(mode: .sticker, _, _) = action else { return false }
+            return true
+        }
+        viewModel.process(composerAction: .attach(.sticker))
+        guard case let .displayExpressionPicker(_, _, continuation) = try await deferred.fulfill() else { return }
+        
+        await waitForConfirmation("The sticker is sent") { confirmation in
+            timelineController.sendStickerClosure = { image in
+                #expect(image == sticker)
+                confirmation()
+                return .success(())
+            }
+            continuation.yield(.customImage(sticker))
+        }
+    }
+    
     // MARK: - Reaction effects
     
     @Test("Adding a celebration reaction plays its effect from the reaction",
@@ -1273,6 +1297,57 @@ final class TimelineViewModelTests {
         try await deferred.fulfill()
     }
     
+    // MARK: - Direct chats
+}
+
+extension TimelineViewModelTests {
+    @Test("Inviting the other person back into a DM they left invites them")
+    func inviteOtherDMUserBack() async throws {
+        let otherPerson = RoomMemberProxyMock(with: .init(userID: "@bob:matrix.org", displayName: "Bob", membership: .leave))
+        let roomProxy = JoinedRoomProxyMock(.init(isDirect: true, members: [.mockMe, otherPerson]))
+        let invitedUserIDs = PassthroughSubject<String, Never>()
+        roomProxy.inviteUserIDClosure = { userID in
+            invitedUserIDs.send(userID)
+            return .success(())
+        }
+        let viewModel = makeViewModel(roomProxy: roomProxy, timelineController: TimelineControllerMock(.init()))
+        
+        // Given the invite again alert shown when focussing the composer.
+        viewModel.process(composerAction: .composerFocusedChanged(isFocused: true))
+        let alertInfo = try #require(viewModel.state.bindings.alertInfo)
+        #expect(alertInfo.id == .inviteAgain)
+        
+        // When accepting it.
+        let deferred = deferFulfillment(invitedUserIDs) { $0 == otherPerson.userID }
+        alertInfo.primaryButton.action?()
+        
+        // Then the other person is invited back.
+        try await deferred.fulfill()
+    }
+    
+    // MARK: - Link previews
+    
+    @Test("A room's link previews stay off until its encryption state is known")
+    func linkPreviewsModeWaitsForEncryptionState() {
+        let userSettings = UserSettings.mock()
+        userSettings.app.unencryptedRoomsLinkPreviewsEnabled = true
+        userSettings.app.encryptedRoomsLinkPreviewsMode = .apple
+        
+        let unencryptedViewModel = makeViewModel(roomProxy: JoinedRoomProxyMock(.init(name: "", isEncrypted: false)),
+                                                 timelineController: TimelineControllerMock(.init(timelineItems: [])),
+                                                 userSettings: userSettings)
+        let encryptedViewModel = makeViewModel(roomProxy: JoinedRoomProxyMock(.init(name: "", isEncrypted: true)),
+                                               timelineController: TimelineControllerMock(.init(timelineItems: [])),
+                                               userSettings: userSettings)
+        let unknownViewModel = makeViewModel(roomProxy: JoinedRoomProxyMock(.init(name: "", isEncryptionStateKnown: false)),
+                                             timelineController: TimelineControllerMock(.init(timelineItems: [])),
+                                             userSettings: userSettings)
+        
+        #expect(unencryptedViewModel.context.viewState.linkPreviewsMode == .homeserver)
+        #expect(encryptedViewModel.context.viewState.linkPreviewsMode == .apple)
+        #expect(unknownViewModel.context.viewState.linkPreviewsMode == .off)
+    }
+    
     // MARK: - Helpers
 }
 
@@ -1313,7 +1388,7 @@ private extension TimelineViewModelTests {
                                  appMediator: appMediator,
                                  analyticsService: AnalyticsServiceMock(.init()),
                                  emojiProvider: emojiProvider ?? EmojiProvider(userSettings: settings),
-                                 linkMetadataProvider: LinkMetadataProvider(),
+                                 linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                  timelineControllerFactory: TimelineControllerFactoryMock(.init()),
                                  nitroClientProxy: nitroClientProxy,
                                  nitroTranscriptionService: nitroTranscriptionService,

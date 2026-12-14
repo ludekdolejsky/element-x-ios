@@ -33,9 +33,9 @@ struct NitroGIFServiceTests {
                                                               data: data)
         defer { fixture.remove() }
         let service = makeService(fixture: fixture, resultLimit: 24)
-
+        
         let page = try await service.search(query: "happy dance", offset: 24).get()
-
+        
         #expect(page.nextOffset == 48)
         #expect(page.results == [.init(id: "gif-1",
                                        title: "Hello GIF",
@@ -55,7 +55,7 @@ struct NitroGIFServiceTests {
         #expect(query["limit"] == "24")
         #expect(query["offset"] == "24")
     }
-
+    
     @Test
     func trendingOmitsResultsWithoutBoundedRendition() async throws {
         let data = Data(#"""
@@ -76,14 +76,14 @@ struct NitroGIFServiceTests {
                                                               data: data)
         defer { fixture.remove() }
         let service = makeService(fixture: fixture)
-
+        
         let page = try await service.search(query: "", offset: 0).get()
-
+        
         #expect(page.results.isEmpty)
         #expect(page.nextOffset == nil)
         #expect(fixture.lastRequest?.url?.path() == "/trending")
     }
-
+    
     @Test
     func skipsMalformedResultWithoutDiscardingValidResults() async throws {
         let data = Data(#"""
@@ -113,12 +113,12 @@ struct NitroGIFServiceTests {
                                                               data: data)
         defer { fixture.remove() }
         let service = makeService(fixture: fixture)
-
+        
         let page = try await service.search(query: "test", offset: 0).get()
-
+        
         #expect(page.results.map(\.id) == ["valid"])
     }
-
+    
     @Test
     func rejectsDownloadedNonGIFContent() async throws {
         let fixture = try MockNitroGIFURLProtocol.makeFixture(statusCode: 200,
@@ -126,12 +126,12 @@ struct NitroGIFServiceTests {
                                                               data: Data("not a gif".utf8))
         defer { fixture.remove() }
         let service = makeService(fixture: fixture)
-
+        
         let result = await service.download(makeResult(downloadURL: fixture.baseURL.appending(path: "file")))
-
+        
         #expect(result == .failure(.notGIF))
     }
-
+    
     @Test
     func downloadsGIFToNitroTemporaryDirectory() async throws {
         let fixture = try MockNitroGIFURLProtocol.makeFixture(statusCode: 200,
@@ -141,14 +141,14 @@ struct NitroGIFServiceTests {
         let root = FileManager.default.temporaryDirectory.appending(path: "nitro-gif-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
         let service = makeService(fixture: fixture, downloadDirectory: root)
-
+        
         let url = try await service.download(makeResult(downloadURL: fixture.baseURL.appending(path: "file"))).get()
-
+        
         #expect(url.pathExtension == "gif")
         #expect(url.path.contains("NitroGiphy"))
         #expect(try Data(contentsOf: url) == Data("GIF89a".utf8))
     }
-
+    
     private func makeService(fixture: MockNitroGIFURLProtocol.Fixture,
                              resultLimit: Int = 24,
                              downloadDirectory: URL = FileManager.default.temporaryDirectory) -> NitroGIFService {
@@ -159,7 +159,7 @@ struct NitroGIFServiceTests {
                                urlSession: URLSession(configuration: configuration),
                                downloadDirectory: downloadDirectory)
     }
-
+    
     private func makeResult(downloadURL: URL) -> NitroGIFResult {
         .init(id: "gif-1",
               title: "Happy dance",
@@ -174,25 +174,25 @@ private final nonisolated class MockNitroGIFURLProtocol: URLProtocol {
     struct Fixture: Sendable {
         fileprivate let identifier: String
         let baseURL: URL
-
+        
         var lastRequest: URLRequest? {
             MockNitroGIFURLProtocol.states.withLock { $0[identifier]?.lastRequest }
         }
-
+        
         func remove() {
             MockNitroGIFURLProtocol.states.withLock { $0.removeValue(forKey: identifier) }
         }
     }
-
+    
     private struct State: Sendable {
         let statusCode: Int
         let headers: [String: String]
         let data: Data
         var lastRequest: URLRequest?
     }
-
+    
     private static let states = Mutex([String: State]())
-
+    
     static func makeFixture(statusCode: Int, headers: [String: String], data: Data) throws -> Fixture {
         let identifier = UUID().uuidString.lowercased() + ".giphy.test"
         let baseURL = try #require(URL(string: "https://\(identifier)"))
@@ -201,15 +201,15 @@ private final nonisolated class MockNitroGIFURLProtocol: URLProtocol {
         }
         return .init(identifier: identifier, baseURL: baseURL)
     }
-
+    
     override static func canInit(with request: URLRequest) -> Bool {
         states.withLock { $0[request.url?.host() ?? ""] != nil }
     }
-
+    
     override static func canonicalRequest(for request: URLRequest) -> URLRequest {
         request
     }
-
+    
     override func startLoading() {
         guard let host = request.url?.host(),
               let state = Self.states.withLock({ states -> State? in
@@ -226,11 +226,11 @@ private final nonisolated class MockNitroGIFURLProtocol: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
-
+        
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: state.data)
         client?.urlProtocolDidFinishLoading(self)
     }
-
+    
     override func stopLoading() { }
 }

@@ -67,7 +67,7 @@ enum NitroMessageCopyFormatter {
         let preferredContent: ResolvedRichPasteContent?
         let textFallback: ResolvedRichPasteContent?
     }
-
+    
     static func pasteboardRepresentations(for item: EventBasedMessageTimelineItemProtocol, format: Format) -> [String: Any] {
         switch format {
         case .text:
@@ -173,7 +173,7 @@ enum NitroMessageCopyFormatter {
         if let textFallback = htmlResolution?.textFallback {
             return textFallback
         }
-
+        
         if htmlResolution == nil,
            itemProvider.hasItemConformingToTypeIdentifier(UTType.text.identifier),
            let plainText = await nonEmptyText(string(from: itemProvider, type: UTType.text.identifier)) {
@@ -226,7 +226,7 @@ enum NitroMessageCopyFormatter {
         }
         return .init(preferredContent: nil, textFallback: textFallback)
     }
-
+    
     private static func isTextType(_ typeIdentifier: String) -> Bool {
         typeIdentifier == markdownTypeIdentifier ||
             UTType(typeIdentifier)?.conforms(to: .text) == true
@@ -507,7 +507,7 @@ enum NitroMessageCopyFormatter {
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return text
     }
-
+    
     private static func rtfData(from attributedString: NSAttributedString) -> Data? {
         try? attributedString.data(from: NSRange(location: 0, length: attributedString.length),
                                    documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
@@ -520,7 +520,7 @@ enum NitroMessageCopyFormatter {
                                                  .characterEncoding: String.Encoding.utf8.rawValue],
                                        documentAttributes: nil)
     }
-
+    
     private static func markdownFallback(fromHTML html: String) -> String? {
         guard let document = try? SwiftSoup.parseBodyFragment(html),
               let body = document.body(),
@@ -532,14 +532,14 @@ enum NitroMessageCopyFormatter {
             .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
-
+    
     private static func markdown(from node: Node, listDepth: Int) throws -> String {
         if let textNode = node as? TextNode {
             let text = textNode.getWholeText().replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             return markdownEscapedText(text)
         }
         guard let element = node as? Element else { return "" }
-
+        
         let content = try element.getChildNodes().map { try markdown(from: $0, listDepth: listDepth) }.joined()
         switch element.tagName().lowercased() {
         case "body":
@@ -588,7 +588,7 @@ enum NitroMessageCopyFormatter {
             return content
         }
     }
-
+    
     private static func markdownList(from element: Element, ordered: Bool, depth: Int) throws -> String {
         var result = ""
         var itemNumber = 1
@@ -612,7 +612,7 @@ enum NitroMessageCopyFormatter {
         }
         return depth == 0 ? "\(result)\n" : result
     }
-
+    
     private static func preformattedText(from node: Node) -> String {
         if let textNode = node as? TextNode {
             return textNode.getWholeText()
@@ -623,7 +623,7 @@ enum NitroMessageCopyFormatter {
         }
         return element.getChildNodes().map(preformattedText).joined()
     }
-
+    
     private static func markdownInlineCode(_ source: String) -> String {
         let text = source
             .replacingOccurrences(of: "\r\n", with: "\n")
@@ -634,7 +634,7 @@ enum NitroMessageCopyFormatter {
         let padding = needsPadding ? " " : ""
         return "\(delimiter)\(padding)\(text)\(padding)\(delimiter)"
     }
-
+    
     private static func markdownBackticks(for text: String, minimumLength: Int) -> String {
         var longestRun = 0
         var currentRun = 0
@@ -648,7 +648,7 @@ enum NitroMessageCopyFormatter {
         }
         return String(repeating: "`", count: max(minimumLength, longestRun + 1))
     }
-
+    
     private static func markdownEscapedText(_ text: String) -> String {
         let escapableCharacters: Set<Character> = ["\\", "`", "*", "_", "[", "]", "<", ">", "~"]
         let escaped = text.reduce(into: "") { result, character in
@@ -659,12 +659,12 @@ enum NitroMessageCopyFormatter {
         }
         return escapingMarkdownBlockMarker(in: escaped)
     }
-
+    
     private static func escapingMarkdownBlockMarker(in line: String) -> String {
         let indentation = line.prefix { $0.isWhitespace }
         let content = line.dropFirst(indentation.count)
         guard !content.isEmpty else { return line }
-
+        
         let markerPatterns = [#"^(#{1,6}|>|[-+])\s"#, #"^\d+[.)]\s"#, #"^-{3,}\s*$"#]
         guard let match = markerPatterns.lazy.compactMap({ pattern in
             content.range(of: pattern, options: .regularExpression)
@@ -677,18 +677,18 @@ enum NitroMessageCopyFormatter {
                                                              offsetBy: content.distance(from: content.startIndex, to: marker)))
         return "\(indentation)\(escapedContent)"
     }
-
+    
     private static func markdownLinkDestination(_ destination: String) -> String {
         destination
             .replacingOccurrences(of: "\\", with: #"\\"#)
             .replacingOccurrences(of: "(", with: #"\("#)
             .replacingOccurrences(of: ")", with: #"\)"#)
     }
-
+    
     private static func markdownTable(from table: Element, listDepth: Int) throws -> String {
         let rows = tableRows(in: table)
         guard !rows.isEmpty else { return "" }
-
+        
         var renderedRows = try rows.map { row in
             try row.children()
                 .filter { ["th", "td"].contains($0.tagName().lowercased()) }
@@ -697,18 +697,18 @@ enum NitroMessageCopyFormatter {
         let columnCount = renderedRows.map(\.count).max() ?? 0
         guard columnCount > 0 else { return "" }
         renderedRows = renderedRows.map { $0 + Array(repeating: "", count: columnCount - $0.count) }
-
+        
         let firstRowIsHeader = rows[0].children().contains { $0.tagName().lowercased() == "th" }
         let header = firstRowIsHeader ? renderedRows.removeFirst() : Array(repeating: "", count: columnCount)
         var lines = [markdownTableRow(header), markdownTableRow(Array(repeating: "---", count: columnCount))]
         lines.append(contentsOf: renderedRows.map(markdownTableRow))
-
+        
         let caption = table.children().first { $0.tagName().lowercased() == "caption" }
         let renderedCaption = try caption.map { try markdown(from: $0, listDepth: listDepth) }
             .map { "_\($0.trimmingCharacters(in: .whitespacesAndNewlines))_\n\n" } ?? ""
         return "\(renderedCaption)\(lines.joined(separator: "\n"))\n\n"
     }
-
+    
     private static func tableRows(in element: Element) -> [Element] {
         element.children().flatMap { child -> [Element] in
             switch child.tagName().lowercased() {
@@ -721,18 +721,18 @@ enum NitroMessageCopyFormatter {
             }
         }
     }
-
+    
     private static func markdownTableCell(from cell: Element, listDepth: Int) throws -> String {
         try markdown(from: cell, listDepth: listDepth)
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "|", with: #"\|"#)
             .replacingOccurrences(of: #"\s*\n\s*"#, with: "<br>", options: .regularExpression)
     }
-
+    
     private static func markdownTableRow(_ cells: [String]) -> String {
         "| \(cells.joined(separator: " | ")) |"
     }
-
+    
     private static func formattedBodyHTML(for item: EventBasedMessageTimelineItemProtocol) -> String? {
         switch item.contentType {
         case .text(let content):

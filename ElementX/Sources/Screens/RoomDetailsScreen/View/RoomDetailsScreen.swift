@@ -290,13 +290,17 @@ struct RoomDetailsScreen: View {
     
     @ViewBuilder
     private var securitySection: some View {
-        if context.viewState.isEncrypted {
+        if context.viewState.isEncrypted || context.viewState.hasSupplementarySecurityRows {
             Section {
-                ListRow(label: .default(title: L10n.screenRoomDetailsEncryptionEnabledTitle,
-                                        description: L10n.screenRoomDetailsEncryptionEnabledSubtitle,
-                                        icon: \.lock),
-                        kind: .label)
-                    .accessibilityAddTraits(.isHeader)
+                context.viewState.supplementarySecurityRows
+                
+                if context.viewState.isEncrypted {
+                    ListRow(label: .default(title: L10n.screenRoomDetailsEncryptionEnabledTitle,
+                                            description: L10n.screenRoomDetailsEncryptionEnabledSubtitle,
+                                            icon: \.lock),
+                            kind: .label)
+                        .accessibilityAddTraits(.isHeader)
+                }
             } header: {
                 Text(L10n.commonSecurity)
                     .compoundListSectionHeader()
@@ -450,7 +454,7 @@ struct RoomDetailsScreen_Previews: PreviewProvider, TestablePreview {
                      analyticsService: AnalyticsServiceMock(.init()),
                      userIndicatorController: UserIndicatorControllerMock(),
                      notificationSettingsProxy: notificationSettingsProxy,
-                     attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                     attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock))
     }
     
     private static func makeSimpleRoomViewModel() -> RoomDetailsScreenViewModel {
@@ -477,7 +481,7 @@ struct RoomDetailsScreen_Previews: PreviewProvider, TestablePreview {
                      analyticsService: AnalyticsServiceMock(.init()),
                      userIndicatorController: UserIndicatorControllerMock(),
                      notificationSettingsProxy: notificationSettingsProxy,
-                     attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                     attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock))
     }
     
     private static func makeDMViewModel(verificationState: UserIdentityVerificationState) -> RoomDetailsScreenViewModel {
@@ -514,6 +518,6 @@ struct RoomDetailsScreen_Previews: PreviewProvider, TestablePreview {
                      analyticsService: AnalyticsServiceMock(.init()),
                      userIndicatorController: UserIndicatorControllerMock(),
                      notificationSettingsProxy: notificationSettingsProxy,
-                     attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()))
+                     attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock))
     }
 }

@@ -101,14 +101,14 @@ struct NitroMessageCopyFormatterTests {
     func preservesMarkdownWhenRichRenderingIsEmpty() throws {
         let item = try #require(TimelineFixtures.complexClipboardChunk.first as? EventBasedMessageTimelineItemProtocol)
         let representations = NitroMessageCopyFormatter.pasteboardRepresentations(for: item, format: .text)
-
+        
         let plainText = try #require(representations[UTType.utf8PlainText.identifier] as? String)
         let markdown = try #require(representations[NitroMessageCopyFormatter.markdownTypeIdentifier] as? String)
         let rtf = try #require(representations[UTType.rtf.identifier] as? Data)
         let attributedString = try NSAttributedString(data: rtf,
                                                       options: [.documentType: NSAttributedString.DocumentType.rtf],
                                                       documentAttributes: nil)
-
+        
         #expect(plainText == item.body)
         #expect(markdown.contains("### Nitro clipboard test"))
         #expect(markdown.contains("__Přehled změn__"))
@@ -120,27 +120,27 @@ struct NitroMessageCopyFormatterTests {
         #expect(attributedString.string.contains("Konec komplexní zprávy"))
         #expect(!attributedString.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
-
+    
     @Test
     func prefersMarkdownOverPlainTextWhenPastingComplexMultiformatContent() async throws {
         let item = try #require(TimelineFixtures.complexClipboardChunk.first as? EventBasedMessageTimelineItemProtocol)
         let representations = NitroMessageCopyFormatter.pasteboardRepresentations(for: item, format: .text)
         let markdown = try #require(representations[NitroMessageCopyFormatter.markdownTypeIdentifier] as? String)
-
+        
         #expect(await NitroMessageCopyFormatter.richPasteContent(from: itemProvider(representations: representations)) == .markdown(markdown))
         #expect(markdown.contains("### Nitro clipboard test"))
         #expect(markdown.contains("- __Stav:__ Připraveno"))
         #expect(markdown.contains("`alpha_beta`"))
     }
-
+    
     @Test
     func preservesCodeBlocksAndTablesInMarkdownFallback() {
         let body = """
         Report
-
+        
         first line
           indented line
-
+        
         Name | Status
         Alpha | Ready
         """
@@ -154,19 +154,19 @@ struct NitroMessageCopyFormatterTests {
         </table>
         """
         let markdown = NitroMessageCopyFormatter.markdown(for: textItem(body: body, html: html))
-
+        
         #expect(markdown.contains("### Report"))
         #expect(markdown.contains("```\nfirst line\n  indented line\n```"))
         #expect(markdown.contains("| Name | Status |"))
         #expect(markdown.contains("| --- | --- |"))
         #expect(markdown.contains("| Alpha | __Ready__ |"))
     }
-
+    
     @Test
     func escapesLiteralMarkdownAndInlineCodeInFallback() {
         let body = """
         Report
-
+        
         # literal heading
         * literal emphasis *
         value`with`two  spaces
@@ -180,13 +180,13 @@ struct NitroMessageCopyFormatterTests {
         <p><a href="https://example.com/a_(b)">[label]</a></p>
         """
         let markdown = NitroMessageCopyFormatter.markdown(for: textItem(body: body, html: html))
-
+        
         #expect(markdown.contains("\\# literal heading"))
         #expect(markdown.contains(#"\* literal emphasis \*"#))
         #expect(markdown.contains("`` value`with`two  spaces ``"))
         #expect(markdown.contains(#"[\[label\]](https://example.com/a_\(b\))"#))
     }
-
+    
     @Test
     func rejectsIncompleteHTMLRenderingWhenPasting() async {
         let plainText = "Before\nName Status\nAlpha Ready\nAfter"
@@ -199,10 +199,10 @@ struct NitroMessageCopyFormatterTests {
             UTType.html.identifier: html,
             UTType.utf8PlainText.identifier: plainText
         ])
-
+        
         #expect(await NitroMessageCopyFormatter.richPasteContent(from: provider) == .plainText(plainText))
     }
-
+    
     @Test
     func derivesPlainTextForIncompleteHTMLWithoutPlainRepresentation() async {
         let html = """
@@ -211,7 +211,7 @@ struct NitroMessageCopyFormatterTests {
         <p>After</p>
         """
         let provider = itemProvider(representations: [UTType.html.identifier: html])
-
+        
         guard case .plainText(let plainText) = await NitroMessageCopyFormatter.richPasteContent(from: provider) else {
             Issue.record("Expected readable plain text fallback")
             return
@@ -221,17 +221,17 @@ struct NitroMessageCopyFormatterTests {
         #expect(plainText.contains("Alpha"))
         #expect(plainText.contains("After"))
     }
-
+    
     @Test
     func ignoresEmptyPlainRepresentationForValidHTML() async {
         let provider = itemProvider(representations: [
             UTType.html.identifier: "<strong>Hello</strong>",
             UTType.utf8PlainText.identifier: ""
         ])
-
+        
         #expect(await NitroMessageCopyFormatter.richPasteContent(from: provider) == .html("<strong>Hello</strong>", plainText: "Hello"))
     }
-
+    
     @Test
     func ignoresEmptyPlainRepresentationForIncompleteHTML() async {
         let html = "<p>Before</p><table><tr><td>Alpha</td></tr></table><p>After</p>"
@@ -239,7 +239,7 @@ struct NitroMessageCopyFormatterTests {
             UTType.html.identifier: html,
             UTType.utf8PlainText.identifier: ""
         ])
-
+        
         guard case .plainText(let plainText) = await NitroMessageCopyFormatter.richPasteContent(from: provider) else {
             Issue.record("Expected readable plain text fallback")
             return
@@ -248,14 +248,14 @@ struct NitroMessageCopyFormatterTests {
         #expect(plainText.contains("Alpha"))
         #expect(plainText.contains("After"))
     }
-
+    
     @Test
     func doesNotTreatEmptyHTMLAsGenericText() async {
         let provider = itemProvider(representations: [UTType.html.identifier: "<div></div>"])
-
+        
         #expect(await NitroMessageCopyFormatter.richPasteContent(from: provider) == nil)
     }
-
+    
     @Test
     func convertsFencedMarkdownToComposerHTML() {
         let markdown = """

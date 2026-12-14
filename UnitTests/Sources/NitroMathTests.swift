@@ -31,10 +31,10 @@ struct NitroMathTests {
         engine.webViewWebContentProcessDidTerminate(oldView)
         #expect(engine.webView === replacement)
     }
-
+    
     @Test("Large bitmaps stop at the message byte budget and cached overflow stays readable")
     func messageBudget() async throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let html = (0..<8).map { #"<span data-mx-maths="\rule{20em}{20em}+\#($0)">large \#($0)</span>"# }.joined(separator: " ")
         var source = try #require(builder.fromHTML(html))
         var attributes = AttributeContainer()
@@ -74,10 +74,10 @@ struct NitroMathTests {
         let layout = NitroMathLayout.promotingWideInline(in: source, availableWidth: 10, dark: false, scale: 2, images: images)
         #expect(layout.runs.last?.mathBlock != true)
     }
-
+    
     @Test("Duplicate occurrences share the same bitmap budget")
     func duplicateBudget() async throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let html = String(repeating: #"<span data-mx-maths="\rule{20em}{20em}">large</span> "#, count: 8)
         let source = try #require(builder.fromHTML(html))
         #expect(source.runs.compactMap(\.math).count == 8)
@@ -87,10 +87,10 @@ struct NitroMathTests {
         NitroMathRenderer.replaceMath(in: text, dark: false, scale: 2, images: images)
         #expect(!text.string.contains("large"))
     }
-
+    
     @Test("An active message retains every image even when it exceeds the global cache")
     func messageRetention() async throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let html = (0..<70).map { "<span data-mx-maths='x+\($0)'>formula</span>" }.joined(separator: " ")
         let source = try #require(builder.fromHTML(html))
         let images = await NitroMathRenderer.prepare(in: source, dark: false, scale: 2)
@@ -106,7 +106,7 @@ struct NitroMathTests {
         #expect(attachments == 70)
         #expect(source.string.contains("formula"))
     }
-
+    
     @Test("An abandoned queued job is skipped while another consumer keeps a shared job alive")
     func queuedCancellation() async throws {
         let queue = NitroMathQueue()
@@ -139,7 +139,7 @@ struct NitroMathTests {
         #expect(!abandonedRan)
         #expect(queue.pendingCount == 0)
     }
-
+    
     @Test("KaTeX preview covers upright powers, fractions, matrices, themes and formerly unsupported commands")
     func visualPreview() async throws {
         let formulas = [#"x^2+y^2=z^2"#, #"\frac{9}{3}+2=3+2=5\quad\checkmark"#,
@@ -174,7 +174,7 @@ struct NitroMathTests {
         }
         try Attachment.record(#require(preview.pngData()), named: "NitroKaTeX-preview.png")
     }
-
+    
     @Test("Duplicate requests share a result and an invalid formula does not break the next render")
     func concurrentRequests() async throws {
         let expression = try #require(NitroMathExpression(latex: #"\boxed{123}"#, isBlock: false))
@@ -187,7 +187,7 @@ struct NitroMathTests {
         #expect(await NitroMathRenderer.prepare(invalid, fontSize: 21, dark: false, scale: 2) == nil)
         #expect(await NitroMathRenderer.prepare(expression, fontSize: 21, dark: true, scale: 2) != nil)
     }
-
+    
     @Test("KaTeX renders basic formulas and commands unsupported by the old native engine")
     func compatibility() async throws {
         for latex in [#"x^2"#, #"\frac{1}{23456}"#, #"\begin{pmatrix}1&2\\3&4\end{pmatrix}"#,
@@ -200,10 +200,10 @@ struct NitroMathTests {
             #expect(try alphaPixels(rendered.image).contains { $0 > 0 })
         }
     }
-
+    
     @Test("A disclosure keeps its identity when inline math changes layout after resizing")
     func disclosureResize() async throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let source = try #require(builder.fromHTML(#"<details><summary>Proof</summary><span data-mx-maths="x^2+y^2=z^2">formula</span></details>"#))
         #expect(source.formattedComponents.count == 1)
         await NitroMathRenderer.prepare(in: source, dark: false, scale: 2)
@@ -218,7 +218,7 @@ struct NitroMathTests {
     
     @Test("Promoted math inside a quote remains a scrollable block after unwrapping quote styling")
     func quotedMathLayout() async throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let latex = String(repeating: "x+", count: 25) + "1"
         let source = try #require(builder.fromHTML("<blockquote>Before <span data-mx-maths='\(latex)'>fallback</span> after</blockquote>"))
         await NitroMathRenderer.prepare(in: source, dark: false, scale: 2)
@@ -231,7 +231,7 @@ struct NitroMathTests {
     
     @Test("Wide inline math becomes a scrollable block without changing text and returns inline when space allows")
     func wideInlineLayout() async throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let latex = String(repeating: "x+", count: 25) + "1"
         let source = try #require(builder.fromHTML("Before <span data-mx-maths='\(latex)'>fallback</span> after"))
         #expect(source.formattedComponents.count == 1)
@@ -245,7 +245,7 @@ struct NitroMathTests {
     
     @Test("A disclosure remains one component around math and lays out its children only after removing the outer details marker")
     func detailsMathLayout() throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let source = try #require(builder.fromHTML(#"<details><summary>Proof</summary><p>Before</p><div data-mx-maths="x^2">x squared</div><p>After</p></details>"#))
         #expect(source.formattedComponents.count == 1)
         #expect(source.formattedComponents.first?.type == .details(summary: "Proof"))
@@ -257,7 +257,7 @@ struct NitroMathTests {
     
     @Test("Inline math keeps surrounding text in one component and preserves the fallback")
     func inlineMath() throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let text = try #require(builder.fromHTML(#"Before <span data-mx-maths="x^2">x squared</span> after"#))
         #expect(text.string == "Before x squared after")
         #expect(text.formattedComponents.count == 1)
@@ -267,7 +267,7 @@ struct NitroMathTests {
     
     @Test("Block math is a separate component and decodes HTML entities in the source")
     func blockMath() throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let text = try #require(builder.fromHTML(#"<p>Before</p><div data-mx-maths="a &lt; b">a is less than b</div><p>After</p>"#))
         #expect(text.formattedComponents.map(\.type) == [.plainText, .mathBlock, .plainText])
         #expect(text.runs.compactMap(\.math).first?.latex == "a < b")
@@ -275,7 +275,7 @@ struct NitroMathTests {
     
     @Test("Plaintext delimiters and code samples are never interpreted as math")
     func codeAndPlaintext() throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         for html in [#"Price $5 and $$x$$"#, #"<code><span data-mx-maths="x">source</span></code>"#,
                      #"<pre><span data-mx-maths="x">source</span></pre>"#] {
             let text = try #require(builder.fromHTML(html))
@@ -285,7 +285,7 @@ struct NitroMathTests {
     
     @Test("Invalid and oversized source leaves the fallback intact")
     func invalidSource() throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let text = try #require(builder.fromHTML("<span data-mx-maths='\(String(repeating: "x", count: 2049))'>fallback</span>"))
         #expect(text.string == "fallback")
         #expect(text.runs.compactMap(\.math).isEmpty)
@@ -322,7 +322,7 @@ struct NitroMathTests {
     
     @Test("Inline replacement adds an image while unsupported LaTeX remains readable")
     func attachmentFallback() async throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let source = try #require(builder.fromHTML(#"<span data-mx-maths="x^2">x squared</span> and <span data-mx-maths="\invalidcommand">fallback</span>"#))
         let text = try NSMutableAttributedString(attributedString: NSAttributedString(source, including: \.elementX))
         await NitroMathRenderer.prepare(in: source, dark: false, scale: 2)
@@ -334,7 +334,7 @@ struct NitroMathTests {
     
     @Test("Adjacent identical formulas stay distinct instead of merging into one image")
     func adjacentMath() async throws {
-        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let builder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let source = try #require(builder.fromHTML(#"<span data-mx-maths="x">x</span><span data-mx-maths="x">x</span>"#))
         #expect(source.runs.compactMap(\.math).count == 2)
         await NitroMathRenderer.prepare(in: source, dark: false, scale: 2)
@@ -345,12 +345,12 @@ struct NitroMathTests {
             #expect((text.attribute(.attachment, at: index, effectiveRange: nil) as? NSTextAttachment)?.image != nil)
         }
     }
-
+    
     private func alphaPixels(_ image: UIImage) throws -> [UInt8] {
         let pixels = try rgbaPixels(image)
         return stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] }
     }
-
+    
     private func rgbaPixels(_ image: UIImage) throws -> [UInt8] {
         let cgImage = try #require(image.cgImage)
         var pixels = [UInt8](repeating: 0, count: cgImage.width * cgImage.height * 4)

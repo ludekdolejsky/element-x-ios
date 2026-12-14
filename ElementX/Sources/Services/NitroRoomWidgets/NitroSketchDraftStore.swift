@@ -13,13 +13,13 @@ actor NitroSketchDraftStore {
     static let action = "com.nitrovery.sketch.draft"
     private let directory: URL
     private let key: SymmetricKey
-
+    
     init(storageDirectory: URL, passphrase: Data) {
         directory = storageDirectory.appendingPathComponent("sketch-drafts", isDirectory: true)
         key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: passphrase), salt: Data(),
                                      info: Data("nitro-sketch-draft-v1".utf8), outputByteCount: 32)
     }
-
+    
     func load(roomID: String) throws -> String {
         let url = fileURL(roomID)
         guard FileManager.default.fileExists(atPath: url.path) else { return "" }
@@ -28,7 +28,7 @@ actor NitroSketchDraftStore {
         guard plaintext.count <= NitroSketchLimits.sceneBytes, let text = String(data: plaintext, encoding: .utf8) else { throw Failure.invalid }
         return text
     }
-
+    
     func save(_ scene: String, roomID: String) throws {
         let data = Data(scene.utf8)
         guard FileManager.default.fileExists(atPath: directory.deletingLastPathComponent().path),
@@ -41,7 +41,7 @@ actor NitroSketchDraftStore {
         guard let encrypted = box.combined else { throw Failure.invalid }
         try encrypted.write(to: fileURL(roomID), options: [.atomic, .completeFileProtection])
     }
-
+    
     func handle(_ message: String, roomID: String) -> String? {
         guard message.utf8.count <= NitroSketchLimits.draftMessageBytes,
               var envelope = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any],
@@ -63,11 +63,11 @@ actor NitroSketchDraftStore {
         guard let data = try? JSONSerialization.data(withJSONObject: envelope) else { return nil }
         return String(data: data, encoding: .utf8)
     }
-
+    
     private func fileURL(_ roomID: String) -> URL {
         let hash = SHA256.hash(data: Data(roomID.utf8)).map { String(format: "%02x", $0) }.joined()
         return directory.appendingPathComponent(hash + ".bin")
     }
-
+    
     private enum Failure: Error { case invalid }
 }

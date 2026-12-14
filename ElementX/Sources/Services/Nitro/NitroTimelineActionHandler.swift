@@ -64,7 +64,7 @@ final class NitroTimelineActionHandler {
         default: break
         }
     }
-
+    
     func presentReminderCreate(for item: EventBasedTimelineItemProtocol) {
         guard let eventID = item.id.eventID else {
             sendAction(.displayErrorToast(UntranslatedL10n.errorReminderRequestFailedIos))
@@ -122,7 +122,7 @@ final class NitroTimelineActionHandler {
             guard !Task.isCancelled else { return }
             
             let permalink: String?
-            if case let .success(value) = await roomProxy.matrixToEventPermalink(eventID) {
+            if case let .success(value) = await roomProxy.eventPermalink(eventID) {
                 permalink = value.absoluteString
             } else {
                 permalink = nil
@@ -154,12 +154,12 @@ final class NitroTimelineActionHandler {
     func openSketchbook(itemID: TimelineItemIdentifier) {
         sketchImportTask = Task { [weak self] in
             guard let self else { return }
-            if !(await openSketchbookIfAvailable(itemID: itemID)), !Task.isCancelled {
+            if await !openSketchbookIfAvailable(itemID: itemID), !Task.isCancelled {
                 sendAction(.displayErrorToast(UntranslatedL10n.errorOpenSketchbookIos))
             }
         }
     }
-
+    
     /// Opens a recognized drawing, leaving ordinary images on the standard media path.
     func openSketchbookIfAvailable(itemID: TimelineItemIdentifier) async -> Bool {
         let task = Task { [weak self] in
@@ -169,7 +169,7 @@ final class NitroTimelineActionHandler {
         sketchTapTask = task
         return await task.value
     }
-
+    
     private func loadSketchbookDrawing(itemID: TimelineItemIdentifier) async -> Bool {
         guard !Task.isCancelled else { return true }
         let widgets = (roomProxy as? NitroRoomWidgetRoomProxyProtocol)?.nitroRoomWidgetsPublisher.value ?? []
@@ -198,7 +198,7 @@ final class NitroTimelineActionHandler {
             return Task.isCancelled
         }
     }
-
+    
     func transcribeCurrentVoiceMessage() {
         guard canStartAudioTranscription else {
             sendAction(.requestNitroAudioTranscriptionConsent(.currentVoiceMessage))

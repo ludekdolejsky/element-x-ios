@@ -13,58 +13,127 @@ struct RoomSelectionScreen: View {
     @ObservedObject var context: RoomSelectionScreenViewModel.Context
     
     var body: some View {
-        content
-            .compoundList()
-            .navigationTitle(L10n.screenRoomlistMainSpaceTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { toolbar }
-            .roomSelectionSearch(query: $context.searchQuery)
-            .disableAutocorrection(true)
+        ScrollView {
+            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                if context.viewState.showsAccountPicker {
+                    accountPicker
+                }
+                
+                Section {
+                    content
+                } header: {
+                    selectedRooms
+                }
+            }
+        }
+        .animation(.easeInOut, value: context.viewState.selectedRooms.isEmpty)
+        // The rooms scroll beneath a solid background, without the glass effect of iOS 26+.
+        .backportScrollEdgeEffectHidden()
+        .background(Color.compound.bgSubtleSecondaryLevel0.ignoresSafeArea())
+        .toolbarBackground(Color.compound.bgSubtleSecondaryLevel0, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .navigationTitle(L10n.screenRoomlistMainSpaceTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbar }
+        .roomSelectionSearch(query: $context.searchQuery)
+        .disableAutocorrection(true)
+    }
+    
+    /// The account picker, which scrolls away with the rooms.
+    private var accountPicker: some View {
+        AccountPicker(currentAccount: context.viewState.selectedAccount,
+                      otherAccounts: context.viewState.otherAccounts,
+                      isExpanded: $context.isAccountPickerExpanded) { userID in
+            withAnimation {
+                context.send(viewAction: .selectAccount(userID: userID))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 24)
+    }
+    
+    /// The picked rooms, pinned above the rooms as they scroll, sliding and fading in when the first room is picked.
+    private var selectedRooms: some View {
+        ZStack {
+            if !context.viewState.selectedRooms.isEmpty {
+                SelectedItemsCarousel(rooms: context.viewState.selectedRooms, mediaProvider: context.viewState.selectedAccount.mediaProvider) { room in
+                    context.send(viewAction: .removeRoom(roomID: room.id))
+                }
+                .padding(.vertical, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        // Without picked rooms the stack has no width, which would make it grow out of its centre.
+        .frame(maxWidth: .infinity)
+        .background(Color.compound.bgSubtleSecondaryLevel0)
+        .clipped()
     }
     
     @ViewBuilder
     private var content: some View {
-        if context.viewState.showsNoResults {
+        if context.viewState.hasRoomListError {
+            roomListError
+        } else if context.viewState.showsNoResults {
             noResults
         } else {
-            roomList
+            rooms
         }
     }
     
-    private var roomList: some View {
-        Form {
-            Section {
-                ForEach(context.viewState.rooms) { room in
-                    RoomSelectionListRow(room: room,
-                                         isSelected: context.viewState.selectedRoomID == room.id,
-                                         mediaProvider: context.mediaProvider) {
-                        context.send(viewAction: .selectRoom(roomID: room.id))
-                    }
-                }
+    private var rooms: some View {
+        VStack(spacing: 0) {
+            if context.viewState.isSearching {
+                Text(L10n.commonResultsFor(context.searchQuery))
+                    .compoundListSectionHeader()
+                    .textCase(.none)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16 + ListRowPadding.horizontal)
+                    .padding(.top, 15)
+                    .padding(.bottom, 8)
+            }
+            
+            LazyVStack(spacing: 0) {
                 // Replace these with ScrollView's `scrollPosition` when dropping iOS 16.
-            } header: {
-                sectionHeader
+                emptyRectangle
                     .onAppear {
                         context.send(viewAction: .reachedTop)
                     }
-            } footer: {
+                
+                ForEach(context.viewState.rooms) { room in
+                    let isSelected = context.viewState.selectedRooms.contains { $0.id == room.id }
+                    RoomSelectionListRow(room: room,
+                                         isSelected: isSelected,
+                                         showsSeparator: room.id != context.viewState.rooms.last?.id,
+                                         mediaProvider: context.viewState.selectedAccount.mediaProvider) {
+                        context.send(viewAction: .toggleRoom(roomID: room.id))
+                    }
+                    .disabled(!isSelected && context.viewState.isAtRoomSelectionLimit)
+                }
+                
                 emptyRectangle
                     .onAppear {
                         context.send(viewAction: .reachedBottom)
                     }
             }
+            .background(.compound.bgCanvasDefaultLevel1)
+            .clipShape(roomsShape)
+            .padding(.horizontal, 16)
         }
+        .padding(.top, context.viewState.selectedRooms.isEmpty ? 8 : 24)
+        .padding(.bottom, 16)
+        // Moves the card and its rows as one block while the picked rooms slide in or out.
+        .geometryGroup()
     }
     
-    @ViewBuilder
-    private var sectionHeader: some View {
-        if context.viewState.isSearching {
-            Text(L10n.commonResultsFor(context.searchQuery))
-                .compoundListSectionHeader()
-                .textCase(.none)
-        } else {
-            emptyRectangle
-        }
+    private var roomListError: some View {
+        TitleAndIcon(title: L10n.commonSomethingWentWrong,
+                     subtitle: L10n.screenRoomSelectErrorCannotLoadRooms,
+                     icon: \.errorSolid,
+                     iconStyle: .alertSolid)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 40)
     }
     
     private var noResults: some View {
@@ -91,6 +160,14 @@ struct RoomSelectionScreen: View {
             .accessibilityHidden(true)
     }
     
+    private var roomsShape: AnyShape {
+        if #available(iOS 26, *) {
+            AnyShape(ConcentricRectangle(corners: .concentric(minimum: 26)))
+        } else {
+            AnyShape(RoundedRectangle(cornerRadius: 10))
+        }
+    }
+    
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
@@ -103,24 +180,38 @@ struct RoomSelectionScreen: View {
             ToolbarButton(role: .confirm(title: L10n.actionShare)) {
                 context.send(viewAction: .confirm)
             }
-            .disabled(context.viewState.selectedRoomID == nil)
+            .disabled(context.viewState.selectedRooms.isEmpty)
         }
     }
 }
 
 private struct RoomSelectionListRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.pixelLength) private var pixelLength
     
     let room: RoomSelectionRoom
     let isSelected: Bool
+    let showsSeparator: Bool
     let mediaProvider: MediaProviderProtocol?
     let action: () -> Void
+    
+    @ScaledMetric private var selectionIconSize = 24
+    @ScaledMetric private var avatarSize = Avatars.Size.room(on: .roomSelection).value
     
     var body: some View {
         ListRow(label: .avatar(title: room.title,
                                description: room.description,
                                icon: avatar),
                 kind: .multiSelection(isSelected: isSelected, action: action))
+            .overlay(alignment: .bottom) {
+                if showsSeparator {
+                    ListRowColor.separatorTint
+                        .frame(height: pixelLength)
+                        .padding(.leading, separatorInset)
+                }
+            }
+            // Moves the swapped selection icon along with the row while the picked rooms slide in or out.
+            .geometryGroup()
             .accessibilityIdentifier(A11yIdentifiers.roomSelectionScreen.roomName(room.title))
     }
     
@@ -133,6 +224,12 @@ private struct RoomSelectionListRow: View {
                 .dynamicTypeSize(dynamicTypeSize < .accessibility1 ? dynamicTypeSize : .accessibility1)
                 .accessibilityHidden(true)
         }
+    }
+    
+    /// Where the row's text starts: after the selection circle, the row's padding and the avatar when it's shown.
+    private var separatorInset: CGFloat {
+        let textInset = ListRowPadding.horizontal + selectionIconSize + ListRowPadding.horizontal
+        return dynamicTypeSize < .accessibility3 ? textInset + avatarSize + ListRowPadding.labelIconSpacing : textInset
     }
 }
 
@@ -155,9 +252,14 @@ private extension View {
 
 struct RoomSelectionScreen_Previews: PreviewProvider, TestablePreview {
     static let viewModel = makeViewModel()
-    static let selectedViewModel = makeViewModel(selectedRoomID: "2")
+    static let selectedViewModel = makeViewModel(selectedRoomIDs: ["2", "3"])
+    static let atLimitViewModel = makeViewModel(selectedRoomIDs: ["1", "2", "3", "4", "5"])
     static let resultsViewModel = makeViewModel(searchQuery: "Foundation and")
     static let noResultsViewModel = makeViewModel(searchQuery: "Nothing matches this")
+    static let accountsViewModel = makeViewModel(hasOtherAccounts: true)
+    static let accountsExpandedViewModel = makeViewModel(hasOtherAccounts: true, isAccountPickerExpanded: true)
+    static let accountsSelectedViewModel = makeViewModel(selectedRoomIDs: ["2", "3"], hasOtherAccounts: true)
+    static let errorViewModel = makeViewModel(hasOtherAccounts: true, isOffline: true)
     
     static var previews: some View {
         ElementNavigationStack {
@@ -169,6 +271,11 @@ struct RoomSelectionScreen_Previews: PreviewProvider, TestablePreview {
             RoomSelectionScreen(context: selectedViewModel.context)
         }
         .previewDisplayName("Selected")
+        
+        ElementNavigationStack {
+            RoomSelectionScreen(context: atLimitViewModel.context)
+        }
+        .previewDisplayName("At limit")
         
         ElementNavigationStack {
             RoomSelectionScreen(context: resultsViewModel.context)
@@ -183,20 +290,64 @@ struct RoomSelectionScreen_Previews: PreviewProvider, TestablePreview {
         .previewDisplayName("No results")
         .snapshotPreferences(expect: noResultsViewModel.context.$viewState.map(\.showsNoResults),
                              precision: 0.999)
+        
+        ElementNavigationStack {
+            RoomSelectionScreen(context: accountsViewModel.context)
+        }
+        .previewDisplayName("Accounts")
+        
+        ElementNavigationStack {
+            RoomSelectionScreen(context: accountsExpandedViewModel.context)
+        }
+        .previewDisplayName("Accounts expanded")
+        
+        ElementNavigationStack {
+            RoomSelectionScreen(context: accountsSelectedViewModel.context)
+        }
+        .previewDisplayName("Accounts selected")
+        
+        ElementNavigationStack {
+            RoomSelectionScreen(context: errorViewModel.context)
+        }
+        .previewDisplayName("Error")
     }
     
-    static func makeViewModel(selectedRoomID: String? = nil, searchQuery: String? = nil) -> RoomSelectionScreenViewModel {
-        let viewModel = RoomSelectionScreenViewModel(userSession: UserSessionMock(.init()),
-                                                     roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))))
+    static func makeViewModel(selectedRoomIDs: [String] = [],
+                              searchQuery: String? = nil,
+                              hasOtherAccounts: Bool = false,
+                              isAccountPickerExpanded: Bool = false,
+                              isOffline: Bool = false) -> RoomSelectionScreenViewModel {
+        let userSession = makeUserSession(userID: "@alice:example.com", displayName: "Alice", isLoaded: !isOffline)
+        var sessions = [userSession]
+        if hasOtherAccounts {
+            sessions.append(makeUserSession(userID: "@bob:matrix.org", displayName: "Bob", unreadCount: 5))
+            sessions.append(makeUserSession(userID: "@charlie:element.io", displayName: nil))
+        }
         
-        if let selectedRoomID {
-            viewModel.context.send(viewAction: .selectRoom(roomID: selectedRoomID))
+        let networkMonitor = NetworkMonitorMock(.init(reachabilityPublisher: .init(isOffline ? .unreachable : .reachable)))
+        let viewModel = RoomSelectionScreenViewModel(payload: .text(roomID: nil, text: "Shared text"),
+                                                     userSession: userSession,
+                                                     sessionsPublisher: .init(sessions),
+                                                     appMediator: AppMediatorMock(.init(networkMonitor: networkMonitor)),
+                                                     userIndicatorController: UserIndicatorControllerMock())
+        
+        for roomID in selectedRoomIDs {
+            viewModel.context.send(viewAction: .toggleRoom(roomID: roomID))
         }
         
         if let searchQuery {
             viewModel.context.searchQuery = searchQuery
         }
         
+        viewModel.context.isAccountPickerExpanded = isAccountPickerExpanded
+        
         return viewModel
+    }
+    
+    private static func makeUserSession(userID: String, displayName: String?, unreadCount: Int = 0, isLoaded: Bool = true) -> UserSessionMock {
+        let clientProxy = ClientProxyMock(.init(userID: userID, displayName: displayName))
+        clientProxy.alternateRoomSummaryProvider = RoomSummaryProviderMock(.init(state: isLoaded ? .loaded(.mockRooms) : .loading))
+        return UserSessionMock(.init(clientProxy: clientProxy,
+                                     notificationService: NotificationServiceMock(.init(userID: userID, badgeCount: unreadCount))))
     }
 }

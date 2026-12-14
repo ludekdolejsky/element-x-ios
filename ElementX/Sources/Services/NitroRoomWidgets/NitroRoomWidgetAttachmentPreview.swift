@@ -18,7 +18,7 @@ final class NitroRoomWidgetAttachmentPreview: CustomStringConvertible {
     var description: String {
         "NitroRoomWidgetAttachmentPreview"
     }
-
+    
     init(attachment: NitroRoomWidgetAttachmentBridge.Attachment,
          temporaryDirectory: URL = FileManager.default.temporaryDirectory,
          completion: @escaping (Bool) -> Void) throws {
@@ -38,18 +38,18 @@ final class NitroRoomWidgetAttachmentPreview: CustomStringConvertible {
         }
         self.completion = completion
     }
-
+    
     isolated deinit {
         complete(opened: false)
         cleanup()
     }
-
+    
     func complete(opened: Bool) {
         let callback = completion
         completion = nil
         callback?(opened)
     }
-
+    
     func cleanup() {
         try? FileManager.default.removeItem(at: directory)
     }

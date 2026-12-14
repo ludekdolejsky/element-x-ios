@@ -9,6 +9,16 @@
 import Testing
 
 struct AppSettingsTests {
+    @Test("Migrating link previews preserves both an explicit opt-in and an explicit opt-out", arguments: [true, false])
+    func linkPreviewMigration(enabled: Bool) {
+        let store = VolatileUserDefaults()
+        store["linkPreviewsEnabled"] = enabled
+        let settings = AppSettings(store: store)
+        settings.migrateLinkPreviewsSetting()
+        #expect(settings.unencryptedRoomsLinkPreviewsEnabled == enabled)
+        #expect(settings.encryptedRoomsLinkPreviewsMode == (enabled ? .apple : .off))
+    }
+    
     @Test("The default account provider respects the configured account-provider policy")
     func defaultAccountProvider() {
         let appSettings = AppSettings.volatile()
@@ -51,6 +61,7 @@ private extension AppSettings {
                  historySharingDetailsURL: historySharingDetailsURL,
                  elementWebHosts: elementWebHosts,
                  accountProvisioningHost: accountProvisioningHost,
+                 defaultPermalinkType: defaultPermalinkType,
                  bugReportApplicationID: bugReportApplicationID,
                  analyticsTermsURL: analyticsTermsURL,
                  bundledMapTilerConfiguration: bundledMapTilerConfiguration)

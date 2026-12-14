@@ -11,5 +11,5 @@ nonisolated enum NitroSketchLimits {
     static let pngBytes = 4_194_304
     static let attachmentBytes = sceneBytes + pngBytes
     // JSON string escaping can expand a scene to six times its UTF-8 size.
-    static let draftMessageBytes = 6 * sceneBytes + 65_536
+    static let draftMessageBytes = 6 * sceneBytes + 65536
 }

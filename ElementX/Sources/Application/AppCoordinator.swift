@@ -340,8 +340,10 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
                 }
                 
                 do {
-                    try handleAppRoute(.share(payload.withDefaultTemporaryDirectory()),
-                                       windowType: windowType)
+                    let shareRoute = try AppRoute.share(payload.withDefaultTemporaryDirectory())
+                    let animated = appMediator.appState == .active
+                    // A share made from a suggestion goes to the account its room was used with.
+                    Task { await handleAppRoute(shareRoute, userID: payload.userID, awaitsRoom: false, windowType: windowType, animated: animated) }
                 } catch {
                     MXLog.error("Failed moving payload out of the app group container: \(error)")
                 }
@@ -473,6 +475,13 @@ class AppCoordinator: AppCoordinatorProtocol, NotificationManagerDelegate, Secur
                     MXLog.error("Failed moving custom notification sounds: \(error)")
                 }
             }
+        }
+        
+        // Nitro adopts these upstream settings in 26.12.1, after its existing 26.12.0 builds.
+        let linkPreviewMigrationVersion = NitroConfiguration.isEnabled ? Version(26, 12, 1) : Version(26, 11, 3)
+        if oldVersion < linkPreviewMigrationVersion {
+            MXLog.info("Carrying the link previews setting over to per-room-type settings.")
+            appSettings.migrateLinkPreviewsSetting()
         }
     }
     

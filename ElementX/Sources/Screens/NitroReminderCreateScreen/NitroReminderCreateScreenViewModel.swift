@@ -74,7 +74,7 @@ final class NitroReminderCreateScreenViewModel: NitroReminderCreateScreenViewMod
         state.isSaving = true
         defer { state.isSaving = false }
         
-        guard case let .success(permalink) = await roomProxy.matrixToEventPermalink(eventID),
+        guard case let .success(permalink) = await roomProxy.eventPermalink(eventID),
               !Task.isCancelled,
               let homeserverURL = URL(string: clientProxy.homeserver),
               case let .success(openIDToken) = await clientProxy.requestOpenIDToken(),

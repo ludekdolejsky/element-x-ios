@@ -16,7 +16,7 @@ final class NitroKaTeXEngine: NSObject, WKNavigationDelegate {
     private var draw: (() -> Void)?
     private var deadline: DispatchWorkItem?
     private var requestID = UUID()
-
+    
     func render(_ expression: NitroMathExpression, fontSize: CGFloat, dark: Bool, scale: CGFloat) async -> NitroMathRenderer.Rendered? {
         await withCheckedContinuation { (continuation: CheckedContinuation<NitroMathRenderer.Rendered?, Never>) in
             let id = UUID()
@@ -76,7 +76,7 @@ final class NitroKaTeXEngine: NSObject, WKNavigationDelegate {
             }
         }
     }
-
+    
     private func capture(_ view: WKWebView, size: CGSize, descent: CGFloat, scale: CGFloat, id: UUID) {
         let configuration = WKPDFConfiguration()
         configuration.rect = CGRect(origin: .zero, size: size)
@@ -98,7 +98,7 @@ final class NitroKaTeXEngine: NSObject, WKNavigationDelegate {
             self.finish(.init(image: bitmap, descent: descent), id: id)
         }
     }
-
+    
     private func finish(_ result: NitroMathRenderer.Rendered?, id: UUID) {
         guard requestID == id else { return }
         deadline?.cancel()
@@ -109,23 +109,23 @@ final class NitroKaTeXEngine: NSObject, WKNavigationDelegate {
         completion = nil
         callback?(result)
     }
-
+    
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === self.webView else { return }
         ready = true
         draw?()
     }
-
+    
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         guard webView === self.webView else { return }
         ready = false
         finish(nil, id: requestID)
     }
-
+    
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         self.webView(webView, didFail: navigation, withError: error)
     }
-
+    
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard webView === self.webView else { return }
         ready = false
@@ -133,7 +133,7 @@ final class NitroKaTeXEngine: NSObject, WKNavigationDelegate {
         self.webView = nil
         finish(nil, id: requestID)
     }
-
+    
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         decisionHandler(navigationAction.request.url?.isFileURL == true ? .allow : .cancel)
     }

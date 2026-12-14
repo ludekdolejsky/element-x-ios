@@ -72,6 +72,7 @@ final nonisolated class AppSettings: @unchecked Sendable {
                   historySharingDetailsURL: URL,
                   elementWebHosts: [String],
                   accountProvisioningHost: String,
+                  defaultPermalinkType: PermalinkType,
                   bugReportApplicationID: String,
                   analyticsTermsURL: URL?,
                   bundledMapTilerConfiguration: MapTilerConfiguration) {
@@ -93,6 +94,7 @@ final nonisolated class AppSettings: @unchecked Sendable {
         self.historySharingDetailsURL = historySharingDetailsURL
         self.elementWebHosts = elementWebHosts
         self.accountProvisioningHost = accountProvisioningHost
+        self.defaultPermalinkType = defaultPermalinkType
         self.bugReportApplicationID = bugReportApplicationID
         self.analyticsTermsURL = analyticsTermsURL
         self.bundledMapTilerConfiguration = bundledMapTilerConfiguration
@@ -119,6 +121,10 @@ final nonisolated class AppSettings: @unchecked Sendable {
     /// Defaults to `true` so new users never see it. Developer options arms it for now, an upgrade migration will at launch.
     @UserPreference(defaultValue: true)
     var hasSeenMultiAccountAnnouncement: Bool
+    
+    /// Whether the banner explaining how to swipe the avatar to switch accounts has been dismissed.
+    @UserPreference(defaultValue: false)
+    var hasSeenMultiAccountGestureBanner: Bool
     
     /// Whether Settings lists the other accounts, rather than only showing their avatars.
     @UserPreference(defaultValue: true)
@@ -183,6 +189,11 @@ final nonisolated class AppSettings: @unchecked Sendable {
             accountProviders[0]
         }
     }
+    
+    /// The type of permalinks the app generates, both internally and externally.
+    ///
+    /// Can be overridden by the ``permalinkType`` feature flag.
+    private(set) var defaultPermalinkType = PermalinkType.matrixTo
     
     // MARK: - Security
     
@@ -383,8 +394,12 @@ final nonisolated class AppSettings: @unchecked Sendable {
     @UserPreference(defaultValue: false)
     var focusEventOnNotificationTap: Bool
     
+    /// Link previews in unencrypted rooms, which always come from the homeserver.
     @UserPreference(defaultValue: NitroConfiguration.isEnabled)
-    var linkPreviewsEnabled: Bool
+    var unencryptedRoomsLinkPreviewsEnabled: Bool
+    
+    @UserPreference(defaultValue: NitroConfiguration.isEnabled ? LinkPreviewMode.apple : .off)
+    var encryptedRoomsLinkPreviewsMode: LinkPreviewMode
     
     /// Enables *sending* gallery messages (multiple media in a single message).
     /// Received galleries are always rendered regardless of this flag.
@@ -430,6 +445,10 @@ final nonisolated class AppSettings: @unchecked Sendable {
     @UserPreference(defaultValue: false)
     var snowEnabled: Bool
     
+    /// A feature flag that overrides ``defaultPermalinkType`` when set.
+    @UserPreference
+    var permalinkType: PermalinkType?
+    
     init(store: UserDefaultsProtocol) {
         self.store = store
     }
@@ -439,6 +458,16 @@ final nonisolated class AppSettings: @unchecked Sendable {
                                                                store: store,
                                                                bundledMapTilerConfiguration: bundledMapTilerConfiguration,
                                                                bundledBugReportRageshakeConfiguration: bundledBugReportRageshakeConfiguration))
+    }
+    
+    /// Carries the old link previews toggle over to the per room type settings.
+    func migrateLinkPreviewsSetting() {
+        let linkPreviewsEnabled: Bool? = store["linkPreviewsEnabled"]
+        guard let linkPreviewsEnabled else { return }
+        
+        // The old toggle used Apple everywhere, unencrypted rooms now only use the homeserver.
+        unencryptedRoomsLinkPreviewsEnabled = linkPreviewsEnabled
+        encryptedRoomsLinkPreviewsMode = linkPreviewsEnabled ? .apple : .off
     }
     
     static func volatile() -> AppSettings {

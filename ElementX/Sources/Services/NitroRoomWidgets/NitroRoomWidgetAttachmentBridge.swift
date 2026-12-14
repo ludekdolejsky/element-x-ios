@@ -20,24 +20,24 @@ final class NitroRoomWidgetAttachmentBridge {
     private var afterSend: AfterSend = .keep
     private var nextIndex = 0
     private var started = Date.distantPast
-
+    
     struct Attachment {
         let png: Data
         let caption: String
         var scene: Data?
         var afterSend: AfterSend = .keep
     }
-
+    
     enum AfterSend: String {
         case half
         case close
         case keep
     }
-
+    
     struct Reply {
         let message: String
         let attachment: Attachment?
-
+        
         func responding(opened: Bool) -> String {
             guard var object = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any] else { return message }
             object["response"] = ["status": opened ? "preview" : "rejected"]
@@ -46,7 +46,7 @@ final class NitroRoomWidgetAttachmentBridge {
             return result
         }
     }
-
+    
     func reset() {
         transferID = nil
         bytes = Data()
@@ -56,7 +56,7 @@ final class NitroRoomWidgetAttachmentBridge {
         pngBytes = 0
         nextIndex = 0
     }
-
+    
     func receive(_ message: String, now: Date = Date()) -> Reply? {
         guard message.utf8.count <= 100_000,
               let data = message.data(using: .utf8),
@@ -128,20 +128,20 @@ final class NitroRoomWidgetAttachmentBridge {
               let text = String(data: response, encoding: .utf8) else { return nil }
         return Reply(message: text, attachment: attachment)
     }
-
+    
     private func postSendAction(_ payload: [String: Any]) throws -> AfterSend {
         guard let value = payload["afterSend"] else { return .keep }
         guard let raw = value as? String, let action = AfterSend(rawValue: raw) else { throw Failure.invalid }
         return action
     }
-
+    
     private func validateScene(_ scene: Data?) throws {
         guard let scene else { return }
         guard let document = try? JSONSerialization.jsonObject(with: scene) as? [String: Any],
               document["type"] as? String == "excalidraw",
               let elements = document["elements"] as? [[String: Any]], elements.count <= 5000 else { throw Failure.invalid }
     }
-
+    
     private enum Failure: Error {
         case invalid
     }

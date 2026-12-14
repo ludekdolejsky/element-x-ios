@@ -19,7 +19,7 @@ enum NitroMathRenderer {
     final class ImageBudget {
         private(set) var images = [String: Rendered]()
         private(set) var remainingBytes = messageImageBudget
-
+        
         func retain(_ image: Rendered, key: String) -> Bool {
             if images[key] != nil {
                 return true
@@ -30,7 +30,7 @@ enum NitroMathRenderer {
             return true
         }
     }
-
+    
     final class Rendered: NSObject {
         let image: UIImage
         let descent: CGFloat
@@ -39,7 +39,7 @@ enum NitroMathRenderer {
             guard let bitmap = image.cgImage else { return 0 }
             return bitmap.bytesPerRow * bitmap.height
         }
-
+        
         init(image: UIImage, descent: CGFloat) {
             self.image = image
             self.descent = descent
@@ -47,7 +47,7 @@ enum NitroMathRenderer {
     }
     
     static let messageImageBudget = 16 * 1024 * 1024
-
+    
     private static let cache: NSCache<NSString, Rendered> = {
         let cache = NSCache<NSString, Rendered>()
         cache.countLimit = 64
@@ -58,7 +58,7 @@ enum NitroMathRenderer {
     private static let failures = NSCache<NSString, NSDate>()
     private static let engine = NitroKaTeXEngine()
     private static let queue = NitroMathQueue()
-
+    
     static func prepare(_ expression: NitroMathExpression, fontSize: CGFloat, dark: Bool, scale: CGFloat) async -> Rendered? {
         guard valid(fontSize: fontSize, scale: scale) else { return nil }
         let key = key(expression, fontSize: fontSize, dark: dark, scale: scale)
@@ -100,7 +100,7 @@ enum NitroMathRenderer {
         }
         return images
     }
-
+    
     static func render(_ expression: NitroMathExpression, fontSize: CGFloat, dark: Bool, scale: CGFloat, images: [String: Rendered]? = nil) -> Rendered? {
         guard valid(fontSize: fontSize, scale: scale) else { return nil }
         let key = key(expression, fontSize: fontSize, dark: dark, scale: scale)
@@ -110,15 +110,15 @@ enum NitroMathRenderer {
         }
         return cache.object(forKey: key)
     }
-
+    
     private static func valid(fontSize: CGFloat, scale: CGFloat) -> Bool {
         fontSize.isFinite && fontSize > 0 && fontSize <= 128 && scale.isFinite && scale >= 1 && scale <= 3
     }
-
+    
     private static func key(_ expression: NitroMathExpression, fontSize: CGFloat, dark: Bool, scale: CGFloat) -> NSString {
         "\(expression.latex)|\(expression.isBlock)|\(fontSize)|\(dark)|\(scale)" as NSString
     }
-
+    
     static func replaceMath(in text: NSMutableAttributedString, dark: Bool, scale: CGFloat, images: [String: Rendered]? = nil) {
         var replacements: [(NSRange, NitroMathExpression)] = []
         text.enumerateAttribute(.init(MathAttribute.name), in: NSRange(location: 0, length: text.length)) { value, range, _ in

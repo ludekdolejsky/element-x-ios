@@ -12,7 +12,7 @@ import UIKit
 enum TimelineInteractionHandlerAction {
     case composer(action: TimelineComposerAction)
     
-    case displayEmojiPicker(selectedEmojis: Set<String>, continuation: EmojiPickerScreenContinuation)
+    case displayExpressionPicker(selectedEmojis: Set<String>, continuation: ExpressionPickerScreenContinuation)
     case willAddReaction(key: String, itemID: TimelineItemIdentifier)
     case displayReportContent(itemID: TimelineItemIdentifier, senderID: String)
     case displayMessageForwarding(itemID: TimelineItemIdentifier)
@@ -102,7 +102,7 @@ class TimelineInteractionHandler {
     private var voiceMessagePlayback: VoiceMessagePlayback?
     private var audioPlayerActionsCancellable: AnyCancellable?
     
-    private var emojiPickerCancellable: AnyCancellable?
+    private var expressionPickerCancellable: AnyCancellable?
     
     init(roomProxy: JoinedRoomProxyProtocol,
          timelineController: TimelineControllerProtocol,
@@ -210,7 +210,7 @@ class TimelineInteractionHandler {
             }
             
             Task {
-                guard case let .success(permalinkURL) = await roomProxy.matrixToEventPermalink(eventID) else {
+                guard case let .success(permalinkURL) = await roomProxy.eventPermalink(eventID) else {
                     actionsSubject.send(.displayErrorToast(L10n.errorFailedCreatingThePermalink))
                     return
                 }
@@ -237,7 +237,7 @@ class TimelineInteractionHandler {
         case .report:
             actionsSubject.send(.displayReportContent(itemID: itemID, senderID: eventTimelineItem.sender.id))
         case .react:
-            displayEmojiPicker(for: itemID)
+            displayExpressionPicker(for: itemID)
         case .toggleReaction(let key):
             Task { await toggleReaction(key, on: itemID) }
         case .endPoll(let pollStartID):
@@ -683,7 +683,7 @@ class TimelineInteractionHandler {
     
     // MARK: Other
     
-    func displayEmojiPicker(for itemID: TimelineItemIdentifier) {
+    func displayExpressionPicker(for itemID: TimelineItemIdentifier) {
         guard let timelineItem = timelineController.timelineItems.firstUsingStableID(itemID),
               timelineItem.isReactable,
               let eventTimelineItem = timelineItem as? EventBasedTimelineItemProtocol,
@@ -692,10 +692,10 @@ class TimelineInteractionHandler {
         }
         let selectedEmojis = Set(eventTimelineItem.properties.reactions.compactMap { $0.isHighlighted ? $0.key : nil })
         
-        let (stream, continuation) = AsyncStream<EmojiPickerItem>.makeStream()
-        actionsSubject.send(.displayEmojiPicker(selectedEmojis: selectedEmojis, continuation: continuation))
+        let (stream, continuation) = AsyncStream<ExpressionPickerItem>.makeStream()
+        actionsSubject.send(.displayExpressionPicker(selectedEmojis: selectedEmojis, continuation: continuation))
         
-        emojiPickerCancellable = Task { [weak self] in
+        expressionPickerCancellable = Task { [weak self] in
             for await item in stream {
                 await self?.toggleReaction(item.key, on: itemID)
             }
@@ -736,14 +736,18 @@ class TimelineInteractionHandler {
             return .displayLiveLocation(sender: item.sender, initialLiveLocationShare: initialLiveLocationShare)
         // Galleries are included so that their attachments can be browsed as individual media.
         case let item as ImageRoomTimelineItem:
-            if await openTappedDrawing(item.id) { return .none }
+            if await openTappedDrawing(item.id) {
+                return .none
+            }
             return await mediaPreviewAction(for: item, messageTypes: [.image, .video, .gallery])
         case let item as VideoRoomTimelineItem:
             return await mediaPreviewAction(for: item, messageTypes: [.image, .video, .gallery])
         case let item as AudioRoomTimelineItem:
             return await mediaPreviewAction(for: item, messageTypes: [.audio, .file, .gallery])
         case let item as FileRoomTimelineItem:
-            if await openTappedDrawing(item.id) { return .none }
+            if await openTappedDrawing(item.id) {
+                return .none
+            }
             return await mediaPreviewAction(for: item, messageTypes: [.audio, .file, .gallery])
         case let item as GalleryRoomTimelineItem:
             // Only galleries are needed as the preview is scoped to the attachments of the tapped one.
@@ -754,7 +758,7 @@ class TimelineInteractionHandler {
     }
     
     // MARK: - Private
-
+    
     private func openTappedDrawing(_ itemID: TimelineItemIdentifier) async -> Bool {
         switch timelineController.timelineKind {
         case .live, .detached, .thread:
@@ -801,7 +805,8 @@ class TimelineInteractionHandler {
         
         if let newTimelineFocus, let newTimelinePresentation {
             let timelineItemFactory = RoomTimelineItemFactory(userID: roomProxy.ownUserID,
-                                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()),
+                                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                               permalinkBuilder: PermalinkBuilder(userSettings: userSession.userSettings)),
                                                               stateEventStringBuilder: RoomStateEventStringBuilder(userID: roomProxy.ownUserID))
             
             guard case let .success(timelineController) = await timelineControllerFactory.buildMessageFilteredTimelineController(focus: newTimelineFocus,

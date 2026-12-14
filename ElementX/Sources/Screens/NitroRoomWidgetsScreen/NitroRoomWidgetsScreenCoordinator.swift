@@ -22,7 +22,7 @@ enum NitroRoomWidgetsScreenCoordinatorAction: CustomStringConvertible {
     case dismiss
     case navigate(URL)
     case attachment(NitroRoomWidgetAttachmentPreview)
-
+    
     var description: String {
         switch self {
         case .dismiss: "dismiss"
@@ -72,7 +72,7 @@ final class NitroRoomWidgetsScreenCoordinator: CoordinatorProtocol {
     func stop() {
         viewModel.stop()
     }
-
+    
     func offerSketchImport(_ attachment: NitroSketchImport) -> Bool {
         viewModel.offerSketchImport(attachment)
     }

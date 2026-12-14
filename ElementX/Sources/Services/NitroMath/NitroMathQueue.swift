@@ -14,7 +14,7 @@ final class NitroMathQueue {
         var waiters: [UUID: CheckedContinuation<NitroMathRenderer.Rendered?, Never>]
         let render: () async -> NitroMathRenderer.Rendered?
     }
-
+    
     private var jobs = [String: Job]()
     private var order = [String]()
     private var running: String?
@@ -22,15 +22,15 @@ final class NitroMathQueue {
     var pendingCount: Int {
         jobs.count
     }
-
+    
     var consumerCount: Int {
         jobs.values.reduce(0) { $0 + $1.waiters.count }
     }
-
+    
     var isRendering: Bool {
         running != nil
     }
-
+    
     func request(key: String, render: @escaping () async -> NitroMathRenderer.Rendered?) async -> NitroMathRenderer.Rendered? {
         guard !Task.isCancelled else { return nil }
         let waiterID = UUID()
@@ -50,7 +50,7 @@ final class NitroMathQueue {
             Task { @MainActor in self.cancel(key: key, waiterID: waiterID) }
         }
     }
-
+    
     private func cancel(key: String, waiterID: UUID) {
         jobs[key]?.waiters.removeValue(forKey: waiterID)?.resume(returning: nil)
         if jobs[key]?.waiters.isEmpty == true, running != key {
@@ -58,7 +58,7 @@ final class NitroMathQueue {
             order.removeAll { $0 == key }
         }
     }
-
+    
     private func drain() async {
         while !order.isEmpty {
             let key = order.removeFirst()

@@ -15,7 +15,7 @@ protocol ComposerToolbarViewModelProtocol {
     
     func start()
     func stop()
-    func sendEmoji(_ emoji: EmojiPickerItem)
+    func sendEmoji(_ emoji: ExpressionPickerItem)
     
     func process(timelineAction: TimelineComposerAction)
 }

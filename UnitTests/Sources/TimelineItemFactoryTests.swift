@@ -18,7 +18,8 @@ struct TimelineItemFactoryTests {
         let senderUserID = "@bob:matrix.org"
         
         let factory = RoomTimelineItemFactory(userID: ownUserID,
-                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()),
+                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                               permalinkBuilder: .mock),
                                               stateEventStringBuilder: RoomStateEventStringBuilder(userID: ownUserID))
         
         let eventTimelineItem = EventTimelineItem.mockCallInvite(sender: senderUserID)
@@ -52,7 +53,7 @@ struct TimelineItemFactoryTests {
         let event = EventTimelineItem(configuration: .init(sender: "@alice:matrix.org", isOwn: true, content: content))
         let eventProxy = EventTimelineItemProxy(item: event, uniqueID: .init("custom-emoji"))
         let factory = RoomTimelineItemFactory(userID: "@alice:matrix.org",
-                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()),
+                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
                                               stateEventStringBuilder: RoomStateEventStringBuilder(userID: "@alice:matrix.org"))
         
         let item = try #require(factory.buildTimelineItem(for: eventProxy, isDM: false) as? TextRoomTimelineItem)
@@ -77,7 +78,7 @@ struct TimelineItemFactoryTests {
                                                            source: source,
                                                            info: nil))
         let factory = RoomTimelineItemFactory(userID: "@alice:matrix.org",
-                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()),
+                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
                                               stateEventStringBuilder: RoomStateEventStringBuilder(userID: "@alice:matrix.org"))
         
         let content = factory.buildMessageTimelineItemContent(messageType: messageType,
@@ -99,7 +100,7 @@ struct TimelineItemFactoryTests {
                                                              formatted: .init(format: .html, body: html),
                                                              itemtypes: []))
         let factory = RoomTimelineItemFactory(userID: "@alice:matrix.org",
-                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()),
+                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
                                               stateEventStringBuilder: RoomStateEventStringBuilder(userID: "@alice:matrix.org"))
         
         let content = factory.buildMessageTimelineItemContent(messageType: messageType,

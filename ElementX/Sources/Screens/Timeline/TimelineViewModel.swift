@@ -116,7 +116,6 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                        hideTimelineMedia: hideTimelineMedia,
                                                        isViewSourceEnabled: userSettings.app.viewSourceEnabled,
                                                        areThreadsEnabled: userSettings.app.threadsEnabled,
-                                                       linkPreviewsEnabled: userSettings.app.linkPreviewsEnabled,
                                                        jumpToReadMarkerEnabled: userSettings.app.jumpToReadMarkerEnabled,
                                                        timelineDiagnosticsEnabled: userSettings.app.timelineDiagnosticsEnabled,
                                                        timelineAnimationsDisabled: userSettings.app.timelineAnimationsDisabled,
@@ -229,8 +228,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             forwardSelection()
         case .tappedOnSenderDetails(let sender):
             handleTappedOnSenderDetails(sender: sender)
-        case .displayEmojiPicker(let itemID):
-            timelineInteractionHandler.displayEmojiPicker(for: itemID)
+        case .displayExpressionPicker(let itemID):
+            timelineInteractionHandler.displayExpressionPicker(for: itemID)
         case .displayReactionSummary(let itemID, let key):
             displayReactionSummary(for: itemID, selectedKey: key)
         case .displayReadReceipts(let itemID):
@@ -415,6 +414,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             actionsSubject.send(.displayLocationPicker)
         case .poll:
             actionsSubject.send(.displayNewPollForm)
+        case .sticker:
+            displayStickerPicker()
         }
     }
     
@@ -486,6 +487,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private func updateRoomInfo(_ roomInfo: RoomInfoProxyProtocol) {
         state.pinnedEventIDs = roomInfo.pinnedEventIDs
         state.isDM = roomInfo.isDM
+        state.linkPreviewsMode = LinkPreviewMode(roomInfo: roomInfo, userSettings: userSettings)
         
         if let powerLevels = roomInfo.powerLevels {
             state.canCurrentUserSendMessage = powerLevels.canOwnUserSendMessage(isEncrypted: roomInfo.isEncrypted)
@@ -571,8 +573,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             displayErrorToast(title)
         case .displayTableEditingUnsupported:
             displayAlert(.tableEditingUnsupported)
-        case .displayEmojiPicker(let selectedEmojis, let continuation):
-            actionsSubject.send(.displayEmojiPicker(selectedEmojis: selectedEmojis, continuation: continuation))
+        case .displayExpressionPicker(let selectedEmojis, let continuation):
+            actionsSubject.send(.displayExpressionPicker(mode: .reaction, selectedEmojis: selectedEmojis, continuation: continuation))
         case .willAddReaction(let key, let itemID):
             prepareReactionEffect(for: key, on: itemID)
         case .displayMessageForwarding(let itemID):
@@ -1104,15 +1106,11 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         
         Task {
             userIndicatorController.submitIndicator(.init(id: inviteLoadingIndicatorID, type: .toast, title: L10n.commonLoading))
-            defer {
-                userIndicatorController.retractIndicatorWithId(inviteLoadingIndicatorID)
-            }
+            defer { userIndicatorController.retractIndicatorWithId(inviteLoadingIndicatorID) }
             
-            guard
-                let members = await roomProxy.members(),
-                members.count == 2,
-                let otherPerson = members.first(where: { $0.userID != roomProxy.ownUserID && $0.membership == .leave })
-            else {
+            let members = roomProxy.membersPublisher.value
+            guard members.count == 2,
+                  let otherPerson = members.first(where: { $0.userID != roomProxy.ownUserID && $0.membership == .leave }) else {
                 displayAlert(.unknown)
                 return
             }
@@ -1154,24 +1152,22 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         switch pillContext.data.type {
         case let .user(id):
             let isOwnMention = id == state.ownUserID
-            if let profile = state.members[id] {
-                pillContext.viewState = .mention(isOwnMention: isOwnMention,
-                                                 displayText: PillUtilities.userPillDisplayText(username: profile.displayName, userID: id),
-                                                 statusEmoji: profile.status.displayed?.emoji)
-            } else {
-                pillContext.viewState = .mention(isOwnMention: isOwnMention, displayText: id, statusEmoji: nil)
-                pillContext.cancellable = context.$viewState
-                    .compactMap { $0.members[id] }
-                    .sink { [weak pillContext] profile in
-                        guard let pillContext else {
-                            return
-                        }
-                        pillContext.viewState = .mention(isOwnMention: isOwnMention,
-                                                         displayText: PillUtilities.userPillDisplayText(username: profile.displayName, userID: id),
-                                                         statusEmoji: profile.status.displayed?.emoji)
-                        pillContext.cancellable = nil
+            
+            // Keep the mention updated as the room member changes (publishes the current value straight away).
+            pillContext.cancellable = context.$viewState
+                .map { viewState -> PillViewState in
+                    if let profile = viewState.members[id] {
+                        .mention(isOwnMention: isOwnMention,
+                                 displayText: PillUtilities.userPillDisplayText(username: profile.displayName, userID: id),
+                                 statusEmoji: profile.status.displayed?.emoji)
+                    } else {
+                        .mention(isOwnMention: isOwnMention, displayText: id, statusEmoji: nil)
                     }
-            }
+                }
+                .removeDuplicates()
+                .sink { [weak pillContext] pillViewState in
+                    pillContext?.viewState = pillViewState
+                }
         case .allUsers:
             pillContext.viewState = .mention(isOwnMention: true, displayText: PillUtilities.atRoom, statusEmoji: nil)
         case .event(let room):
@@ -1301,6 +1297,25 @@ extension TimelineViewModel {
     private func forwardMessage(itemID: TimelineItemIdentifier) async {
         guard let forwardingPayload = await makeForwardingPayload(for: [itemID]) else { return }
         actionsSubject.send(.displayMessageForwarding(forwardingPayload: forwardingPayload))
+    }
+}
+
+// MARK: - Stickers
+
+private extension TimelineViewModel {
+    func displayStickerPicker() {
+        let (stream, continuation) = AsyncStream<ExpressionPickerItem>.makeStream()
+        actionsSubject.send(.displayExpressionPicker(mode: .sticker, selectedEmojis: [], continuation: continuation))
+        
+        Task { [weak self, timelineController] in
+            for await item in stream {
+                guard case let .customImage(image) = item else { continue }
+                
+                if case .failure = await timelineController.sendSticker(image) {
+                    self?.displayErrorToast(L10n.errorUnknown)
+                }
+            }
+        }
     }
 }
 
@@ -1477,7 +1492,7 @@ extension TimelineViewModel {
                                  appMediator: AppMediatorMock(.init()),
                                  analyticsService: AnalyticsServiceMock(.init()),
                                  emojiProvider: EmojiProvider(userSettings: .mock()),
-                                 linkMetadataProvider: LinkMetadataProvider(),
+                                 linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                                  timelineControllerFactory: TimelineControllerFactoryMock(.init()))
     }
 }
@@ -1491,4 +1506,17 @@ extension EnvironmentValues {
 
 private enum SlashCommand: String, CaseIterable {
     case join = "/join "
+}
+
+private extension LinkPreviewMode {
+    init(roomInfo: RoomInfoProxyProtocol, userSettings: UserSettings) {
+        let isRoomEncrypted: Bool? = if roomInfo.isEncrypted {
+            true
+        } else if roomInfo.isKnownUnencrypted {
+            false
+        } else {
+            nil
+        }
+        self.init(isRoomEncrypted: isRoomEncrypted, userSettings: userSettings)
+    }
 }

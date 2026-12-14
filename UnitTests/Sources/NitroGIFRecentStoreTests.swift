@@ -16,20 +16,20 @@ struct NitroGIFRecentStoreTests {
         let userDefaults = try #require(UserDefaults(suiteName: suiteName))
         defer { userDefaults.removePersistentDomain(forName: suiteName) }
         let store = NitroGIFRecentStore(userDefaults: userDefaults)
-
+        
         for index in 0..<14 {
             store.record(makeResult(index), for: "@alice:example.org")
         }
         store.record(makeResult(5), for: "@alice:example.org")
         store.record(makeResult(99), for: "@bob:example.org")
-
+        
         let aliceResults = store.recentGIFs(for: "@alice:example.org")
         #expect(aliceResults.count == 12)
         #expect(aliceResults.first?.id == "5")
         #expect(aliceResults.filter { $0.id == "5" }.count == 1)
         #expect(store.recentGIFs(for: "@bob:example.org") == [makeResult(99)])
     }
-
+    
     private func makeResult(_ index: Int) -> NitroGIFResult {
         let url = URL(string: "https://media.example.org/\(index).gif")! // swiftlint:disable:this force_unwrapping
         return .init(id: String(index),

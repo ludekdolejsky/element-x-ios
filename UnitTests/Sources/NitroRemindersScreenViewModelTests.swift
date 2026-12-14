@@ -21,7 +21,7 @@ struct NitroRemindersScreenViewModelTests {
                                                   isAvailable: true)
         previewService.loadPreviewsForForceRefreshReturnValue = [.init(reminderID: reminder.id, preview: preview)]
         reminderService.remindersFilterRoomIDAuthenticationReturnValue = .success(.init(reminders: [reminder],
-                                                                                  now: Date(timeIntervalSince1970: 1_700_000_100)))
+                                                                                        now: Date(timeIntervalSince1970: 1_700_000_100)))
         let viewModel = NitroRemindersScreenViewModel(clientProxy: makeClientProxy(),
                                                       reminderService: reminderService,
                                                       previewService: previewService)
@@ -68,7 +68,7 @@ struct NitroRemindersScreenViewModelTests {
         #expect(presentation.status == "Queued")
         #expect(presentation.openAction == "Open room")
     }
-
+    
     @Test
     func roomScopeFiltersRemindersAndMessagePreviews() async throws {
         let selectedReminder = makeReminder(id: "selected",
@@ -82,19 +82,19 @@ struct NitroRemindersScreenViewModelTests {
         reminderService.remindersFilterRoomIDAuthenticationReturnValue = .success(.init(reminders: [selectedReminder, otherReminder], now: .now))
         let previewService = NitroReminderPreviewServiceMock()
         let selectedPreview = NitroReminderMessagePreview(text: "Selected message",
-                                                           sender: "Alice",
-                                                           isEdited: false,
-                                                           isAvailable: true)
+                                                          sender: "Alice",
+                                                          isEdited: false,
+                                                          isAvailable: true)
         previewService.loadPreviewsForForceRefreshReturnValue = [.init(reminderID: selectedReminder.id, preview: selectedPreview)]
         let viewModel = NitroRemindersScreenViewModel(clientProxy: makeClientProxy(),
                                                       reminderService: reminderService,
                                                       previewService: previewService)
         viewModel.show(room: .init(id: selectedReminder.roomID, name: "Selected room"))
         let loaded = deferFulfillment(viewModel.context.observe(\.viewState.previews)) { $0[selectedReminder.id] == selectedPreview }
-
+        
         viewModel.context.send(viewAction: .load)
         try await loaded.fulfill()
-
+        
         #expect(viewModel.context.viewState.filteredReminders == [selectedReminder])
         #expect(viewModel.context.viewState.rooms == [
             .init(id: otherReminder.roomID, name: "Other room"),
@@ -103,7 +103,7 @@ struct NitroRemindersScreenViewModelTests {
         #expect(reminderService.remindersFilterRoomIDAuthenticationReceivedArguments?.roomID == selectedReminder.roomID)
         #expect(previewService.loadPreviewsForForceRefreshReceivedArguments?.reminders == [selectedReminder])
     }
-
+    
     @Test
     func selectingRoomUpdatesContextAndReloadsFromBackend() async throws {
         let firstReminder = makeReminder(id: "first")
@@ -121,10 +121,10 @@ struct NitroRemindersScreenViewModelTests {
         viewModel.context.send(viewAction: .load)
         try await loaded.fulfill()
         let roomLoaded = deferFulfillment(viewModel.context.observe(\.viewState.reminders)) { $0 == [secondReminder] }
-
+        
         viewModel.context.send(viewAction: .selectRoom(secondReminder.roomID))
         try await roomLoaded.fulfill()
-
+        
         #expect(viewModel.context.viewState.filterRoomContext == .init(id: secondReminder.roomID, name: "Other room"))
         #expect(viewModel.context.viewState.bindings.selectedRoomID == secondReminder.roomID)
         #expect(viewModel.context.viewState.rooms == [
@@ -133,18 +133,18 @@ struct NitroRemindersScreenViewModelTests {
         ])
         #expect(reminderService.remindersFilterRoomIDAuthenticationReceivedArguments?.roomID == secondReminder.roomID)
     }
-
+    
     @Test
     func clearingRoomScopeShowsAllLoadedReminders() {
         let firstReminder = makeReminder(id: "first")
         let secondReminder = makeReminder(id: "second", roomID: "!other:example.org", roomName: "Other room")
         var state = NitroRemindersScreenViewState(reminders: [firstReminder, secondReminder],
                                                   bindings: .init(selectedRoomID: firstReminder.roomID))
-
+        
         #expect(state.filteredReminders == [firstReminder])
-
+        
         state.bindings.selectedRoomID = nil
-
+        
         #expect(state.filteredReminders == [firstReminder, secondReminder])
     }
     
@@ -163,7 +163,7 @@ struct NitroRemindersScreenViewModelTests {
             #expect(NitroReminderRowPresentation(reminder: reminder, serverNow: .now).status == expected)
         }
     }
-
+    
     @Test
     func completedOneShotCodexReminderHasNoNextRun() {
         let reminder = makeReminder(actionKind: .runCodex,
@@ -172,7 +172,7 @@ struct NitroRemindersScreenViewModelTests {
                                     status: .done)
         let presentation = NitroReminderRowPresentation(reminder: reminder, serverNow: .now)
         let lastRun = Date(timeIntervalSince1970: 1_699_999_000).formatted(date: .abbreviated, time: .shortened)
-
+        
         #expect(presentation.metadata == "Last run \(lastRun)")
     }
     
@@ -338,7 +338,7 @@ struct NitroRemindersScreenViewModelTests {
         
         #expect(reminderService.deleteReminderReminderIDAuthenticationReceivedArguments?.reminderID == reminder.id)
     }
-
+    
     @Test
     func editsCodexReminderPrompt() async throws {
         let reminder = makeReminder(actionKind: .runCodex, prompt: "Original prompt")
@@ -348,22 +348,22 @@ struct NitroRemindersScreenViewModelTests {
         let viewModel = NitroRemindersScreenViewModel(clientProxy: makeClientProxy(),
                                                       reminderService: reminderService,
                                                       previewService: NitroReminderPreviewServiceMock())
-
+        
         viewModel.context.send(viewAction: .editPrompt(reminder))
         #expect(viewModel.context.viewState.bindings.editPrompt == "Original prompt")
         #expect(viewModel.context.viewState.bindings.editingPromptReminder == reminder)
         viewModel.context.editPrompt = "  Revised prompt  "
         reminderService.remindersFilterRoomIDAuthenticationReturnValue = .success(.init(reminders: [], now: .now))
         let finished = deferFulfillment(viewModel.context.observe(\.viewState.bindings.editingPromptReminder)) { $0 == nil }
-
+        
         viewModel.context.send(viewAction: .saveEditedPrompt(reminderID: reminder.id))
         try await finished.fulfill()
-
+        
         let arguments = try #require(reminderService.updatePromptReminderIDPromptAuthenticationReceivedArguments)
         #expect(arguments.reminderID == reminder.id)
         #expect(arguments.prompt == "Revised prompt")
     }
-
+    
     @Test
     func doesNotEditCompletedCodexReminderPrompt() {
         let reminder = makeReminder(actionKind: .runCodex, prompt: "Completed prompt", status: .done)
@@ -371,9 +371,9 @@ struct NitroRemindersScreenViewModelTests {
         let viewModel = NitroRemindersScreenViewModel(clientProxy: makeClientProxy(),
                                                       reminderService: reminderService,
                                                       previewService: NitroReminderPreviewServiceMock())
-
+        
         viewModel.context.send(viewAction: .editPrompt(reminder))
-
+        
         #expect(viewModel.context.viewState.bindings.editingPromptReminder == nil)
         #expect(reminderService.updatePromptReminderIDPromptAuthenticationReceivedArguments == nil)
     }

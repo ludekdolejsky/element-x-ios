@@ -29,6 +29,8 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol, NitroRoomWidgetRoomProxyProtocol
     private var identityStatusChangesObservationToken: TaskHandle?
     // periphery:ignore - required for instance retention in the rust codebase
     private var knockRequestsChangesObservationToken: TaskHandle?
+    // periphery:ignore - required for instance retention in the rust codebase
+    private var effectiveRetentionObservationToken: TaskHandle?
     
     private var innerPinnedEventsTimeline: TimelineProxyProtocol?
     private var innerPinnedEventsTimelineTask: Task<Result<TimelineProxyProtocol, RoomProxyError>, Never>?
@@ -83,6 +85,11 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol, NitroRoomWidgetRoomProxyProtocol
     }
     
     @CancellableTask private var loadNitroRoomWidgetsTask: Task<Void, Never>?
+    
+    private let effectiveRetentionMaxLifetimeSubject = CurrentValueSubject<Duration?, Never>(nil)
+    var effectiveRetentionMaxLifetimePublisher: CurrentValuePublisher<Duration?, Never> {
+        effectiveRetentionMaxLifetimeSubject.asCurrentValuePublisher()
+    }
     
     init(roomListService: RoomListServiceProtocol,
          room: RoomProtocol,
@@ -147,6 +154,8 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol, NitroRoomWidgetRoomProxyProtocol
             subscribeToMemberChanges()
             
             subscribeToTypingNotifications()
+            
+            subscribeToEffectiveRetention()
             
             await subscribeToKnockRequests()
             
@@ -702,9 +711,13 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol, NitroRoomWidgetRoomProxyProtocol
     
     // MARK: - Permalinks
     
-    func matrixToPermalink() async -> Result<URL, RoomProxyError> {
+    func permalink() async -> Result<URL, RoomProxyError> {
         do {
-            let urlString = try await room.matrixToPermalink()
+            let permalinkType = userSettings.app.permalinkType ?? userSettings.app.defaultPermalinkType
+            let urlString = switch permalinkType {
+            case .matrixTo: try await room.matrixToPermalink()
+            case .uri: try await room.matrixPermalink(join: false)
+            }
             
             guard let url = URL(string: urlString) else {
                 MXLog.error("Failed creating permalink for roomID: \(id), invalid permalink URL string: \(urlString)")
@@ -718,9 +731,13 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol, NitroRoomWidgetRoomProxyProtocol
         }
     }
     
-    func matrixToEventPermalink(_ eventID: String) async -> Result<URL, RoomProxyError> {
+    func eventPermalink(_ eventID: String) async -> Result<URL, RoomProxyError> {
         do {
-            let urlString = try await room.matrixToEventPermalink(eventId: eventID)
+            let permalinkType = userSettings.app.permalinkType ?? userSettings.app.defaultPermalinkType
+            let urlString = switch permalinkType {
+            case .matrixTo: try await room.matrixToEventPermalink(eventId: eventID)
+            case .uri: try await room.matrixEventPermalink(eventId: eventID)
+            }
             
             guard let url = URL(string: urlString) else {
                 MXLog.error("Failed creating permalink for eventID: \(eventID), invalid permalink URL string: \(urlString)")
@@ -807,7 +824,7 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol, NitroRoomWidgetRoomProxyProtocol
     // MARK: - Private
     
     private func subscribeToMemberChanges() {
-        memberChangesObservationToken = room.subscribeToStateEvents(eventType: .roomMember, listener: SDKListener.onMainActor { [weak self] _ in
+        memberChangesObservationToken = room.subscribeToMembersUpdates(listener: SDKListener.onMainActor { [weak self] in
             guard let self else { return }
             
             MXLog.info("Received room member changes")
@@ -819,7 +836,8 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol, NitroRoomWidgetRoomProxyProtocol
             reloadMembersTask = Task { [weak self] in
                 while let self, needsMembersReload {
                     needsMembersReload = false
-                    await updateMembers()
+                    // The changes are already in the store, no need to fetch the members from the server.
+                    await reloadMembersFromStore()
                 }
                 self?.reloadMembersTask = nil
             }
@@ -867,6 +885,14 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol, NitroRoomWidgetRoomProxyProtocol
         })
     }
     
+    private func subscribeToEffectiveRetention() {
+        effectiveRetentionObservationToken = room.subscribeToEffectiveRetention(listener: SDKListener.onMainActor { [weak self] policy in
+            guard let self else { return }
+            
+            effectiveRetentionMaxLifetimeSubject.send(policy?.maxLifetime.flatMap(Self.duration(seconds:)))
+        })
+    }
+    
     private func subscribeToIdentityStatusChanges() async {
         do {
             identityStatusChangesObservationToken = try await room.subscribeToIdentityStatusChanges(listener: SDKListener.onMainActor { [weak self] changes in
@@ -910,4 +936,11 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol, NitroRoomWidgetRoomProxyProtocol
                                                       .policyRuleUser]
         return .exclude(stateEventFilters.map { TimelineEventCondition.eventType($0) })
     }()
+    
+    private static func duration(seconds: TimeInterval) -> Duration? {
+        guard seconds.isFinite else { return nil }
+        // Server values are unvalidated, so keep them well within the Int64 whole seconds a Duration's components hold.
+        let maximumSeconds = 1e18
+        return .seconds(min(max(seconds, -maximumSeconds), maximumSeconds))
+    }
 }

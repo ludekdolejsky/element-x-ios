@@ -70,6 +70,7 @@ enum ComposerAttachmentType {
     case file
     case location
     case poll
+    case sticker
 }
 
 struct ComposerToolbarViewState: BindableState {
@@ -87,6 +88,8 @@ struct ComposerToolbarViewState: BindableState {
     var isRoomEncrypted: Bool
     var isLocationSharingEnabled: Bool
     var canCreateNitroTask = false
+    /// Whether the room has sticker packs to send stickers from.
+    var hasStickerPacks = false
     
     var keyCommands: [WysiwygKeyCommand] = []
     

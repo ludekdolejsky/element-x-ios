@@ -121,12 +121,14 @@ final class NitroRoomWidgetsScreenViewModel: NitroRoomWidgetsScreenViewModelType
     func offerSketchImport(_ attachment: NitroSketchImport) -> Bool {
         guard state.destination.widgetID == NitroRoomWidgetAttachmentBridge.widgetID,
               let driverSessionID else { return false }
-        if case .error = state.destination { return false }
+        if case .error = state.destination {
+            return false
+        }
         sketchImport = attachment
         enqueueDriverMessage(#"{"type":"nitro-sketch-import-available"}"#, sessionID: driverSessionID)
         return true
     }
-
+    
     func stop() {
         attachmentBridge.reset()
         finishReadinessPerformance(.cancelled)

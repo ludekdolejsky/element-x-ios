@@ -18,7 +18,7 @@ struct RoomEventStringBuilderTests {
     init() {
         ownUserID = "@alice:matrix.org"
         let stateEventStringBuilder = RoomStateEventStringBuilder(userID: ownUserID)
-        let attributedStringBuilder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let attributedStringBuilder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         messageStringBuilder = RoomMessageEventStringBuilder(attributedStringBuilder: attributedStringBuilder,
                                                              style: .senderPrefixed)
         stringBuilder = RoomEventStringBuilder(stateEventStringBuilder: stateEventStringBuilder,

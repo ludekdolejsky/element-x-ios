@@ -281,7 +281,7 @@ struct NitroRemindersScreen: View {
             .interactiveDismissDisabled(isSaving)
         }
     }
-
+    
     private func editPromptSheet(reminder: NitroReminder) -> some View {
         let isSaving = context.viewState.busyReminderID == reminder.id
         let promptIsEmpty = context.editPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -344,14 +344,14 @@ struct NitroRemindersScreen: View {
         case .done: UntranslatedL10n.screenNitroRemindersEmptyDoneMessageIos
         }
     }
-
+    
     private struct RoomFilterMenu: View {
         @Environment(\.isInSidebar) private var isInSidebar
-
+        
         let rooms: [NitroReminderRoom]
         let selectedRoomID: String?
         let action: (String?) -> Void
-
+        
         var body: some View {
             if #available(iOS 26, *), !isInSidebar {
                 if selectedRoomID != nil {
@@ -369,7 +369,7 @@ struct NitroRemindersScreen: View {
                     .buttonStyle(.compound(.tertiary, size: .toolbarIcon))
             }
         }
-
+        
         private var content: some View {
             Menu {
                 filterButton(title: UntranslatedL10n.screenNitroRemindersAllRoomsIos, roomID: nil)
@@ -398,7 +398,7 @@ struct NitroRemindersScreen: View {
             .accessibilityLabel(UntranslatedL10n.screenNitroRemindersFilterRoomIos)
             .accessibilityAddTraits(selectedRoomID == nil ? [] : .isSelected)
         }
-
+        
         private func filterButton(title: String, roomID: String?) -> some View {
             Button {
                 action(roomID)

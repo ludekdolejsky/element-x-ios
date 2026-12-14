@@ -34,7 +34,7 @@ nonisolated extension AttributedString {
             }
         }
     }
-
+    
     private var leafFormattedComponents: [AttributedStringBuilderComponent] {
         var components = [AttributedStringBuilderComponent]()
         for run in runs[\.blockquote, \.codeBlock, \.table, \.details, \.mathBlock] {

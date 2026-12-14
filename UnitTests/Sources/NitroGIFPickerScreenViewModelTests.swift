@@ -20,16 +20,16 @@ struct NitroGIFPickerScreenViewModelTests {
         let service = NitroGIFPickerServiceMock(searchResult: .success(.init(results: [recent, trending], nextOffset: 24)))
         let viewModel = NitroGIFPickerScreenViewModel(userID: "@alice:example.org", service: service, recentStore: recentStore)
         let loaded = deferFulfillment(viewModel.context.observe(\.viewState.isLoading)) { !$0 }
-
+        
         viewModel.context.send(viewAction: .appear)
         #expect(viewModel.context.viewState.results == [recent])
         try await loaded.fulfill()
-
+        
         #expect(viewModel.context.viewState.results == [recent, trending])
         #expect(viewModel.context.viewState.isShowingRecents)
         #expect(viewModel.context.viewState.nextOffset == 24)
     }
-
+    
     @Test
     func handsDownloadedGIFToTheMediaFlow() async throws {
         let gif = makeResult(id: "selected")
@@ -43,14 +43,14 @@ struct NitroGIFPickerScreenViewModelTests {
             guard case .selected(let url) = action else { return false }
             return url == downloadedURL
         }
-
+        
         viewModel.context.send(viewAction: .select(gif))
         viewModel.context.send(viewAction: .useSelected)
         try await selected.fulfill()
-
+        
         #expect(await service.downloadedIDs == [gif.id])
     }
-
+    
     @Test
     func cancellingStopsLocalWorkAndDismisses() async throws {
         let service = CancellableNitroGIFPickerServiceMock()
@@ -65,18 +65,18 @@ struct NitroGIFPickerScreenViewModelTests {
         }
         let searchStarted = deferFulfillment(service.searchStarted, timeout: .seconds(1)) { _ in true }
         let searchCancelled = deferFulfillment(service.searchCancelled, timeout: .seconds(1)) { _ in true }
-
+        
         viewModel.context.send(viewAction: .appear)
         try await searchStarted.fulfill()
         viewModel.context.send(viewAction: .cancel)
         try await searchCancelled.fulfill()
         try await dismissed.fulfill()
     }
-
+    
     private func makeUserDefaults() throws -> UserDefaults {
         try #require(UserDefaults(suiteName: "NitroGIFPickerScreenViewModelTests.\(UUID().uuidString)"))
     }
-
+    
     private func makeResult(id: String) -> NitroGIFResult {
         let url = URL(string: "https://media.example.org/\(id).gif")! // swiftlint:disable:this force_unwrapping
         return .init(id: id,
@@ -92,17 +92,17 @@ private actor NitroGIFPickerServiceMock: NitroGIFServiceProtocol {
     let searchResult: Result<NitroGIFSearchPage, NitroGIFServiceError>
     let downloadResult: Result<URL, NitroGIFServiceError>
     private(set) var downloadedIDs = [String]()
-
+    
     init(searchResult: Result<NitroGIFSearchPage, NitroGIFServiceError>,
          downloadResult: Result<URL, NitroGIFServiceError> = .failure(.network)) {
         self.searchResult = searchResult
         self.downloadResult = downloadResult
     }
-
+    
     func search(query: String, offset: Int) async -> Result<NitroGIFSearchPage, NitroGIFServiceError> {
         searchResult
     }
-
+    
     func download(_ result: NitroGIFResult) async -> Result<URL, NitroGIFServiceError> {
         downloadedIDs.append(result.id)
         return downloadResult
@@ -114,17 +114,17 @@ private actor CancellableNitroGIFPickerServiceMock: NitroGIFServiceProtocol {
     private let searchStartedContinuation: AsyncStream<Void>.Continuation
     nonisolated let searchCancelled: AsyncStream<Void>
     private let searchCancelledContinuation: AsyncStream<Void>.Continuation
-
+    
     init() {
         (searchStarted, searchStartedContinuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
         (searchCancelled, searchCancelledContinuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
-
+    
     func search(query: String, offset: Int) async -> Result<NitroGIFSearchPage, NitroGIFServiceError> {
         searchStartedContinuation.yield()
         searchStartedContinuation.finish()
         defer { searchCancelledContinuation.finish() }
-
+        
         do {
             try await Task.sleep(for: .seconds(2))
             return .success(.init(results: [], nextOffset: nil))
@@ -135,7 +135,7 @@ private actor CancellableNitroGIFPickerServiceMock: NitroGIFServiceProtocol {
             return .failure(.network)
         }
     }
-
+    
     func download(_ result: NitroGIFResult) async -> Result<URL, NitroGIFServiceError> {
         .failure(.network)
     }

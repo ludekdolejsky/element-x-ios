@@ -21,13 +21,14 @@ struct NitroRoomWidgetAttachmentBridgeTests {
         #expect(reply.attachment?.afterSend.rawValue == value)
         #expect(reply.attachment?.png == png)
     }
-
+    
     @Test("Invalid layout requests are rejected rather than performing native actions")
     func invalidAfterSend() throws {
         let bridge = NitroRoomWidgetAttachmentBridge()
         #expect(try status(bridge.receive(message(["phase": "begin", "id": UUID().uuidString, "bytes": 1,
-                                                  "caption": "", "afterSend": "other-room"]))) == "rejected")
+                                                   "caption": "", "afterSend": "other-room"]))) == "rejected")
     }
+    
     @Test("The PNG and editable source are validated and delivered together")
     func editableSource() throws {
         let bridge = NitroRoomWidgetAttachmentBridge()
@@ -41,7 +42,7 @@ struct NitroRoomWidgetAttachmentBridgeTests {
         #expect(reply.attachment?.png == png)
         #expect(reply.attachment?.scene == scene)
     }
-
+    
     @Test("A complete PNG transfer preserves the caption and cannot be finished twice")
     func completeTransfer() throws {
         let bridge = NitroRoomWidgetAttachmentBridge()
@@ -56,7 +57,7 @@ struct NitroRoomWidgetAttachmentBridgeTests {
         #expect(reply.attachment?.afterSend == .keep)
         #expect(try status(bridge.receive(message(["phase": "finish", "id": id]))) == "rejected")
     }
-
+    
     @Test("Invalid ordering, reset and timeout reject a partial transfer")
     func partialTransfer() throws {
         let bridge = NitroRoomWidgetAttachmentBridge()
@@ -71,7 +72,7 @@ struct NitroRoomWidgetAttachmentBridgeTests {
         bridge.reset()
         #expect(try status(bridge.receive(chunk)) == "rejected")
     }
-
+    
     @Test("Oversized data and non-PNG bytes never become attachments")
     func invalidPayload() throws {
         let bridge = NitroRoomWidgetAttachmentBridge()
@@ -83,7 +84,7 @@ struct NitroRoomWidgetAttachmentBridgeTests {
         #expect(reply.attachment == nil)
         #expect(try status(reply) == "rejected")
     }
-
+    
     @Test("Only the dedicated sketchbook action and widget are accepted")
     func unrelatedWidget() throws {
         let bridge = NitroRoomWidgetAttachmentBridge()
@@ -91,14 +92,14 @@ struct NitroRoomWidgetAttachmentBridgeTests {
         #expect(bridge.receive(probe.replacingOccurrences(of: "com.nitrovery.sketchbook", with: "other")) == nil)
         #expect(bridge.receive(probe.replacingOccurrences(of: "fromWidget", with: "toWidget")) == nil)
     }
-
+    
     private func message(_ payload: [String: Any]) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: ["api": "fromWidget", "widgetId": "com.nitrovery.sketchbook",
                                                                "action": NitroRoomWidgetAttachmentBridge.action,
                                                                "requestId": UUID().uuidString, "data": payload])
         return try #require(String(data: data, encoding: .utf8))
     }
-
+    
     private func status(_ reply: NitroRoomWidgetAttachmentBridge.Reply?) throws -> String {
         let reply = try #require(reply)
         let envelope = try JSONSerialization.jsonObject(with: Data(reply.message.utf8)) as? [String: Any]

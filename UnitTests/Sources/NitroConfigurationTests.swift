@@ -22,7 +22,7 @@ struct NitroConfigurationTests {
         #expect(InfoPlistReader.main.classicAppKeychainAccessGroupIdentifier == nil)
         #expect(InfoPlistReader.main.classicAppDeepLinkURL == nil)
     }
-
+    
     @Test
     func enablesClientPausingAndResuming() {
         #expect(AppSettings.volatile().clientPausingAndResumingEnabled)
@@ -36,7 +36,7 @@ struct NitroConfigurationTests {
                                                                configuredURL: "https://matrix-bot.nitrovery.com",
                                                                defaultURL: "https://matrix-bot.nitrovery.com") == nil)
     }
-
+    
     @Test
     func resolvesNitroMapTilerConfiguration() throws {
         let configuration = try #require(NitroConfiguration.resolvedMapTilerConfiguration(isNitroBuild: true,

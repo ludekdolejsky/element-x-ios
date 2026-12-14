@@ -14,16 +14,16 @@ final class NitroGIFPickerScreenViewModel: NitroGIFPickerScreenViewModelType, Ni
     private let userID: String
     private let service: NitroGIFServiceProtocol
     private let recentStore: NitroGIFRecentStore
-
+    
     private var searchTask: Task<Void, Never>?
     private var downloadTask: Task<Void, Never>?
     private var hasAppeared = false
-
+    
     private let actionsSubject = PassthroughSubject<NitroGIFPickerScreenViewModelAction, Never>()
     var actionsPublisher: AnyPublisher<NitroGIFPickerScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
-
+    
     init(userID: String,
          service: NitroGIFServiceProtocol,
          recentStore: NitroGIFRecentStore = .init()) {
@@ -32,7 +32,7 @@ final class NitroGIFPickerScreenViewModel: NitroGIFPickerScreenViewModelType, Ni
         self.recentStore = recentStore
         super.init(initialViewState: .init())
     }
-
+    
     override func process(viewAction: NitroGIFPickerScreenViewAction) {
         switch viewAction {
         case .appear:
@@ -57,11 +57,11 @@ final class NitroGIFPickerScreenViewModel: NitroGIFPickerScreenViewModelType, Ni
             downloadSelection()
         }
     }
-
+    
     private func search(query: String, offset: Int, append: Bool) {
         searchTask?.cancel()
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
-
+        
         if append {
             state.isLoadingMore = true
         } else {
@@ -73,7 +73,7 @@ final class NitroGIFPickerScreenViewModel: NitroGIFPickerScreenViewModelType, Ni
             state.results = recent
             state.isShowingRecents = !recent.isEmpty
         }
-
+        
         searchTask = Task { [weak self] in
             guard let self else { return }
             let result = await service.search(query: trimmedQuery, offset: offset)
@@ -81,11 +81,11 @@ final class NitroGIFPickerScreenViewModel: NitroGIFPickerScreenViewModelType, Ni
             finishSearch(result)
         }
     }
-
+    
     private func finishSearch(_ result: Result<NitroGIFSearchPage, NitroGIFServiceError>) {
         state.isLoading = false
         state.isLoadingMore = false
-
+        
         switch result {
         case .success(let page):
             let currentResults = state.results
@@ -99,18 +99,18 @@ final class NitroGIFPickerScreenViewModel: NitroGIFPickerScreenViewModelType, Ni
                                              title: UntranslatedL10n.errorNitroGifSearchFailedIos)
         }
     }
-
+    
     private func downloadSelection() {
         guard let selectedResult = state.selectedResult, downloadTask == nil else { return }
         state.isDownloading = true
-
+        
         downloadTask = Task { [weak self] in
             guard let self else { return }
             let result = await service.download(selectedResult)
             guard !Task.isCancelled else { return }
             state.isDownloading = false
             downloadTask = nil
-
+            
             switch result {
             case .success(let url):
                 recentStore.record(selectedResult, for: userID)
@@ -123,7 +123,7 @@ final class NitroGIFPickerScreenViewModel: NitroGIFPickerScreenViewModelType, Ni
             }
         }
     }
-
+    
     private func downloadErrorTitle(_ error: NitroGIFServiceError) -> String {
         switch error {
         case .notGIF:
@@ -136,7 +136,7 @@ final class NitroGIFPickerScreenViewModel: NitroGIFPickerScreenViewModelType, Ni
             UntranslatedL10n.errorNitroGifDownloadFailedIos
         }
     }
-
+    
     private func stopTasks() {
         searchTask?.cancel()
         searchTask = nil
