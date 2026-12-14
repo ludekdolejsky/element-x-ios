@@ -24,6 +24,7 @@ private nonisolated enum InternalAudioRecorderState: Equatable {
 nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
     private let audioSession: AudioSessionProtocol
     private var audioEngine: AVAudioEngine?
+    private var recordingID: UUID?
     private var mixer: AVAudioMixerNode?
     private var audioFile: AVAudioFile?
     private var audioConverter: AVAudioConverter?
@@ -112,7 +113,6 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         try audioSession.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try audioSession.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP])
         try audioSession.setActive(true)
-        addObservers()
     }
     
     private func releaseAudioSession() {
@@ -158,6 +158,8 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
             // Initialize a new audio engine
             let audioEngine = AVAudioEngine()
             self.audioEngine = audioEngine
+            recordingID = UUID()
+            addObservers(audioEngine: audioEngine)
             
             let inputNode = audioEngine.inputNode
             let inputFormat = inputNode.outputFormat(forBus: 0)
@@ -230,16 +232,18 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
             defer {
                 completion()
             }
-            guard let self else { return }
+            guard let self, !stopped else { return }
             stopped = true
             cleanupAudioEngine()
             MXLog.info("audio recorder stopped")
-            setInternalState(.stopped)
+            applyInternalState(.stopped)
         }
     }
     
     private func cleanupAudioEngine() {
         MXLog.info("cleaning up the audio engine")
+        recordingID = nil
+        removeObservers()
         if let audioEngine {
             audioEngine.stop()
             if let mixer {
@@ -331,27 +335,30 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
     
     // MARK: Observers
     
-    private func addObservers() {
+    private func addObservers(audioEngine: AVAudioEngine) {
         removeObservers()
+        guard let recordingID else { return }
         // Stop recording uppon UIApplication.didEnterBackgroundNotification notification
         NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
             .sink { [weak self] _ in
                 guard let self else { return }
                 MXLog.warning("Application will resign active while recording.")
-                Task { await self.stopRecording() }
+                self.stopRecordingIfCurrent(recordingID)
             }
             .store(in: &cancellables)
         
-        NotificationCenter.default.publisher(for: Notification.Name.AVAudioEngineConfigurationChange)
+        Self.configurationChanges(for: audioEngine)
+            .receive(on: dispatchQueue)
             .sink { [weak self] _ in
-                guard let self else { return }
+                guard let self, self.recordingID == recordingID, !self.stopped else { return }
                 self.handleConfigurationChange()
             }
             .store(in: &cancellables)
         
         NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: dispatchQueue)
             .sink { [weak self] notification in
-                guard let self else { return }
+                guard let self, self.recordingID == recordingID, !self.stopped else { return }
                 self.handleInterruption(notification: notification)
             }
             .store(in: &cancellables)
@@ -361,7 +368,31 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         cancellables.removeAll()
     }
     
-    func handleInterruption(notification: Notification) {
+    /// Observes configuration changes from the recorder's engine, not an active call's engine.
+    static func configurationChanges(for engine: AVAudioEngine) -> NotificationCenter.Publisher {
+        NotificationCenter.default.publisher(for: .AVAudioEngineConfigurationChange, object: engine)
+    }
+    
+    /// Completes a resume after configuration notifications emitted by the restart have drained.
+    static func resumeAfterInterruption(on queue: DispatchQueue,
+                                        restart: () throws -> Void,
+                                        completion: @escaping @Sendable () -> Void) throws {
+        try restart()
+        // Keep the recorder suspended while restart-generated configuration changes are delivered.
+        queue.async(execute: completion)
+    }
+    
+    private func stopRecordingIfCurrent(_ recordingID: UUID, unlessSuspended: Bool = false) {
+        dispatchQueue.async { [weak self] in
+            guard let self, self.recordingID == recordingID, !self.stopped else { return }
+            guard !unlessSuspended || self.internalState != .suspended else { return }
+            self.stopped = true
+            self.cleanupAudioEngine()
+            self.applyInternalState(.stopped)
+        }
+    }
+    
+    private func handleInterruption(notification: Notification) {
         guard let userInfo = notification.userInfo,
               let typeValue = userInfo[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: typeValue) else {
@@ -371,7 +402,7 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         switch type {
         case .began:
             MXLog.info("Interruption started: \(notification)")
-            setInternalState(.suspended)
+            applyInternalState(.suspended)
         case .ended:
             MXLog.info("Interruption ended: \(notification)")
             
@@ -379,16 +410,22 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
             let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
             
             if options.contains(.shouldResume) {
+                guard let audioEngine, let recordingID else { return }
                 do {
-                    try audioEngine?.start()
-                    setInternalState(.recording)
+                    try Self.resumeAfterInterruption(on: dispatchQueue, restart: {
+                        try audioEngine.start()
+                    }, completion: { [weak self] in
+                        guard let self, self.recordingID == recordingID, !self.stopped,
+                              self.internalState == .suspended else { return }
+                        self.applyInternalState(.recording)
+                    })
                 } catch {
                     MXLog.debug("Error restarting audio: \(error)")
-                    setInternalState(.error(.interrupted))
+                    applyInternalState(.error(.interrupted))
                 }
             } else {
                 MXLog.warning("AudioSession was interrupted: \(notification)")
-                setInternalState(.error(.interrupted))
+                applyInternalState(.error(.interrupted))
             }
             
         @unknown default:
@@ -396,11 +433,11 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
         }
     }
     
-    func handleConfigurationChange() {
-        guard let audioEngine else { return }
+    private func handleConfigurationChange() {
+        guard let audioEngine, let recordingID else { return }
         MXLog.warning("Configuration changed: \(audioEngine.inputNode.inputFormat(forBus: 0))")
         if internalState != .suspended {
-            Task { await stopRecording() }
+            stopRecordingIfCurrent(recordingID, unlessSuspended: true)
         }
     }
     
@@ -408,22 +445,26 @@ nonisolated class AudioRecorder: AudioRecorderProtocol, @unchecked Sendable {
     
     private func setInternalState(_ state: InternalAudioRecorderState) {
         dispatchQueue.async { [weak self] in
-            guard let self else { return }
-            MXLog.debug("internal state: \(internalState) -> \(state)")
-            internalState = state
+            self?.applyInternalState(state)
+        }
+    }
+    
+    private func applyInternalState(_ state: InternalAudioRecorderState) {
+        dispatchPrecondition(condition: .onQueue(dispatchQueue))
+        MXLog.debug("internal state: \(internalState) -> \(state)")
+        internalState = state
+        
+        switch internalState {
+        case .recording:
+            actionsSubject.send(.didStartRecording)
+        case .suspended:
+            break
+        case .stopped:
+            actionsSubject.send(.didStopRecording)
+        case .error(let error):
+            cleanupAudioEngine()
             
-            switch internalState {
-            case .recording:
-                actionsSubject.send(.didStartRecording)
-            case .suspended:
-                break
-            case .stopped:
-                actionsSubject.send(.didStopRecording)
-            case .error(let error):
-                cleanupAudioEngine()
-                
-                actionsSubject.send(.didFailWithError(error: error))
-            }
+            actionsSubject.send(.didFailWithError(error: error))
         }
     }
     
