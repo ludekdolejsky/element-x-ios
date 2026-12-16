@@ -96,7 +96,7 @@ class RoomThreadListProxy: RoomThreadListServiceProxyProtocol {
             nil
         }
         
-        return .init(sender: sender, timestamp: timestamp, message: message)
+        return .init(eventID: threadListItemEvent.eventId, sender: sender, timestamp: timestamp, message: message)
     }
 }
 

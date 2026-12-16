@@ -24,6 +24,9 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
     private let clientProxy: ClientProxyProtocol
     private let galleryEnabled: Bool
     private let onSent: (() -> Void)?
+    private let emojiProvider: EmojiProviderProtocol?
+    private let completionService: CompletionSuggestionServiceProtocol?
+    private var completionCancellable: AnyCancellable?
     
     private var actionsSubject: PassthroughSubject<MediaUploadPreviewScreenViewModelAction, Never> = .init()
     
@@ -40,6 +43,9 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
          mediaSenders: [MediaSenderProtocol],
          clientProxy: ClientProxyProtocol,
          userIndicatorController: UserIndicatorControllerProtocol,
+         emojiProvider: EmojiProviderProtocol? = nil,
+         completionService: CompletionSuggestionServiceProtocol? = nil,
+         mediaProvider: MediaProviderProtocol? = nil,
          onSent: (() -> Void)? = nil) {
         self.mediaURLs = mediaURLs
         self.mediaUploadingPreprocessor = mediaUploadingPreprocessor
@@ -48,6 +54,8 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
         self.userIndicatorController = userIndicatorController
         self.galleryEnabled = galleryEnabled
         self.onSent = onSent
+        self.emojiProvider = emojiProvider
+        self.completionService = completionService
         
         // Start processing the media whilst the user is reviewing it/adding a caption.
         processingTask = Self.processMedia(at: mediaURLs, preprocessor: mediaUploadingPreprocessor, clientProxy: clientProxy)
@@ -58,7 +66,17 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
                                                                        title: title,
                                                                        shouldShowCaptionWarning: shouldShowCaptionWarning,
                                                                        drawableMediaIndices: drawableMediaIndices,
-                                                                       bindings: .init(caption: caption ?? NSAttributedString())))
+                                                                       bindings: .init(caption: caption ?? NSAttributedString())),
+                   mediaProvider: mediaProvider)
+        completionCancellable = completionService?.suggestionsPublisher.sink { [weak self] items in
+            self?.state.emojiSuggestions = items.filter {
+                if case .emoji = $0.suggestionType {
+                    true
+                } else {
+                    false
+                }
+            }
+        }
     }
     
     override func process(viewAction: MediaUploadPreviewScreenViewAction) {
@@ -66,6 +84,16 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
         let caption = state.bindings.caption.nonBlankString
         
         switch viewAction {
+        case .updateEmojiSuggestions:
+            completionService?.processTextMessage(state.bindings.caption.string, selectedRange: state.bindings.selectedRange)
+        case .selectEmoji(let suggestion):
+            guard case .emoji(let emoji) = suggestion.suggestionType,
+                  let (caption, selection) = NitroCaptionEmoji.inserting(suggestion, into: state.bindings.caption) else { return }
+            state.bindings.caption = caption
+            state.bindings.selectedRange = selection
+            state.emojiSuggestions = []
+            emojiProvider?.markEmojiAsFrequentlyUsed(emoji.reactionKey)
+            completionService?.setSuggestionTrigger(nil)
         case .send:
             guard !state.shouldDisableInteraction else { return }
             
@@ -149,9 +177,20 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
     private func sendMedia(_ mediaInfos: [MediaInfo], caption: String?) async -> Int {
         var sentRoomCount = 0
         var hasFailure = false
+        var html: String?
+        if let caption, CustomEmojiMessageContent.containsPotentialShortcode(in: caption) {
+            let customEmojis = await emojiProvider?.customEmojis() ?? []
+            html = NitroCaptionEmoji.formattedHTML(caption, emojis: customEmojis)
+        }
         
         for mediaSender in mediaSenders {
-            switch await mediaSender.sendMedia(mediaInfos, caption: caption, galleryEnabled: galleryEnabled) {
+            let result: Result<Int, TimelineProxyError>
+            if let html, let caption, let richSender = mediaSender as? NitroRichMediaSender {
+                result = await richSender.sendRichMedia(mediaInfos, caption: caption, html: html, galleryEnabled: galleryEnabled)
+            } else {
+                result = await mediaSender.sendMedia(mediaInfos, caption: caption, galleryEnabled: galleryEnabled)
+            }
+            switch result {
             case .success(let sentCount) where sentCount < mediaInfos.count:
                 MXLog.error("Failed sending \(mediaInfos.count - sentCount) of \(mediaInfos.count) files.")
                 hasFailure = true

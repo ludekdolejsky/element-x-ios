@@ -5,7 +5,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
-import UIKit
+import SwiftUI
 
 /// An inline custom emoticon (`<img data-mx-emoticon>`), drawn as a square image the height of the surrounding text.
 /// The view is provided by ``EmoticonAttachmentViewProvider``, registered for `InfoPlistReader.emoticonsUTType` on launch.
@@ -25,6 +25,14 @@ final nonisolated class EmoticonTextAttachment: NSTextAttachment {
     }
     
     override func attachmentBounds(for textContainer: NSTextContainer?, proposedLineFragment lineFrag: CGRect, glyphPosition position: CGPoint, characterIndex charIndex: Int) -> CGRect {
-        CGRect(x: 0, y: descender, width: lineHeight, height: lineHeight)
+        // The renderer can change fonts after parsing (for example for emoji-only messages).
+        let textStorage = (textContainer?.textLayoutManager?.textContentManager as? NSTextContentStorage)?.textStorage
+            ?? textContainer?.layoutManager?.textStorage
+        let font = textStorage.flatMap { storage -> UIFont? in
+            guard charIndex >= 0, charIndex < storage.length else { return nil }
+            return storage.attribute(.font, at: charIndex, effectiveRange: nil) as? UIFont
+        }
+        let height = font?.lineHeight ?? lineHeight
+        return CGRect(x: 0, y: font?.descender ?? descender, width: height, height: height)
     }
 }

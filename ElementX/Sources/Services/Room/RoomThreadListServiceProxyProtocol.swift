@@ -19,6 +19,7 @@ protocol RoomThreadListServiceProxyProtocol {
 
 struct RoomThreadListItem: Identifiable {
     struct MessageDetails {
+        var eventID: String?
         let sender: TimelineItemSender
         let timestamp: Date
         let message: AttributedString?

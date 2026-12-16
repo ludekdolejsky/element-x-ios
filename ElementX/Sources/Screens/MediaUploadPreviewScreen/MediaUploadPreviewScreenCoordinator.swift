@@ -21,6 +21,9 @@ struct MediaUploadPreviewScreenCoordinatorParameters {
     let mediaSenders: [MediaSenderProtocol]
     let clientProxy: ClientProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
+    var emojiProvider: EmojiProviderProtocol?
+    var completionService: CompletionSuggestionServiceProtocol?
+    var mediaProvider: MediaProviderProtocol?
     var onSent: (() -> Void)?
 }
 
@@ -48,6 +51,9 @@ final class MediaUploadPreviewScreenCoordinator: CoordinatorProtocol {
                                                       mediaSenders: parameters.mediaSenders,
                                                       clientProxy: parameters.clientProxy,
                                                       userIndicatorController: parameters.userIndicatorController,
+                                                      emojiProvider: parameters.emojiProvider,
+                                                      completionService: parameters.completionService,
+                                                      mediaProvider: parameters.mediaProvider,
                                                       onSent: parameters.onSent)
     }
     

@@ -26,6 +26,10 @@ struct MediaUploadPreviewScreen: View {
         ProcessInfo.processInfo.isiOSAppOnMac ? context.viewState.title ?? "" : ""
     }
     
+    private var usesImagePreview: Bool {
+        !ProcessInfo.processInfo.isiOSAppOnMac && NitroUploadImageLoader.supports(context.viewState.mediaURLs)
+    }
+    
     /// Matches the dark chrome of the QLPreviewController. Scoped to the sheet rather than
     /// using `preferredColorScheme` which leaks into the whole app if the sheet fails to present.
     private var colorSchemeOverride: ColorScheme? {
@@ -34,25 +38,37 @@ struct MediaUploadPreviewScreen: View {
     
     var body: some View {
         ElementNavigationStack {
-            mainContent
-                .id(context.viewState.mediaURLs)
-                .ignoresSafeArea(edges: [.horizontal])
-                .overlay(alignment: .top) { galleryBadge }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    composer
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 16)
-                        .background() // Don't use compound so we match the QLPreviewController.
+            VStack(spacing: 0) {
+                if usesImagePreview {
+                    imageToolbar
                 }
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { toolbar }
-                .disabled(context.viewState.shouldDisableInteraction)
-                .interactiveDismissDisabled()
-                .presentationBackground(.background) // Fix a bug introduced by the caption warning.
-                .presentationColorScheme(colorSchemeOverride)
-                .onAppear(perform: focusComposerIfHardwareKeyboardConnected)
-                .alert(item: $context.alertInfo)
+                GeometryReader { geometry in
+                    mainContent
+                        .id(context.viewState.mediaURLs)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                }
+                .overlay(alignment: .top) { galleryBadge }
+                composer
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background() // Don't use compound so we match the QLPreviewController.
+                    .layoutPriority(1)
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !usesImagePreview {
+                    toolbar
+                }
+            }
+            .toolbar(usesImagePreview ? .hidden : .automatic, for: .navigationBar)
+            .disabled(context.viewState.shouldDisableInteraction)
+            .interactiveDismissDisabled()
+            .presentationBackground(.background) // Fix a bug introduced by the caption warning.
+            .presentationColorScheme(colorSchemeOverride)
+            .onAppear(perform: focusComposerIfHardwareKeyboardConnected)
+            .alert(item: $context.alertInfo)
         }
         // Outside the stack: declared inside it, SwiftUI rebuilds the editor on rotation and when the app goes to or from the background.
         .sheet(item: $context.presentedEditor) { editor in
@@ -110,6 +126,13 @@ struct MediaUploadPreviewScreen: View {
                 .font(.compound.headingMD)
                 .foregroundColor(.compound.textSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if usesImagePreview {
+            NitroUploadImagePreview(mediaURLs: context.viewState.mediaURLs,
+                                    mediaEditVersion: context.viewState.mediaEditVersion,
+                                    currentIndex: $currentIndex) { url in
+                PreviewView(mediaURLs: [url], title: context.viewState.title,
+                            mediaEditVersion: context.viewState.mediaEditVersion, currentIndex: .constant(0))
+            }
         } else {
             PreviewView(mediaURLs: context.viewState.mediaURLs,
                         title: context.viewState.title,
@@ -119,26 +142,33 @@ struct MediaUploadPreviewScreen: View {
     }
     
     private var composer: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 6) {
-                MessageComposerTextField(placeholder: L10n.richTextEditorComposerCaptionPlaceholder,
-                                         text: $context.caption,
-                                         presendCallback: $context.presendCallback,
-                                         selectedRange: $context.selectedRange,
-                                         maxHeight: ComposerConstant.maxHeight,
-                                         keyHandler: handleKeyPress) { _ in }
-                    .focused($isComposerFocussed)
-                
-                if context.viewState.shouldShowCaptionWarning {
-                    captionWarningButton
+        VStack(spacing: 0) {
+            CompletionSuggestionView(mediaProvider: context.mediaProvider, items: context.viewState.emojiSuggestions, maximumVisibleRows: 2) { suggestion in
+                context.send(viewAction: .selectEmoji(suggestion))
+            }
+            HStack(spacing: 12) {
+                HStack(spacing: 6) {
+                    MessageComposerTextField(placeholder: L10n.richTextEditorComposerCaptionPlaceholder,
+                                             text: $context.caption,
+                                             presendCallback: $context.presendCallback,
+                                             selectedRange: $context.selectedRange,
+                                             maxHeight: ComposerConstant.maxHeight,
+                                             keyHandler: handleKeyPress) { _ in }
+                        .focused($isComposerFocussed)
+                        .onChange(of: context.caption) { _, _ in context.send(viewAction: .updateEmojiSuggestions) }
+                        .onChange(of: context.selectedRange) { _, _ in context.send(viewAction: .updateEmojiSuggestions) }
+                    
+                    if context.viewState.shouldShowCaptionWarning {
+                        captionWarningButton
+                    }
                 }
+                .messageComposerStyle()
+                
+                SendButton {
+                    context.send(viewAction: .send)
+                }
+                .accessibilityLabel(L10n.actionSend)
             }
-            .messageComposerStyle()
-            
-            SendButton {
-                context.send(viewAction: .send)
-            }
-            .accessibilityLabel(L10n.actionSend)
         }
     }
     
@@ -194,18 +224,41 @@ struct MediaUploadPreviewScreen: View {
         
         if isCurrentMediaImage {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button { context.presentedEditor = .crop(index: currentIndex) } label: {
-                    CompoundIcon(\.crop)
-                }
-                
+                cropButton
                 if isCurrentMediaDrawable {
-                    Button { context.presentedEditor = .draw(index: currentIndex) } label: {
-                        CompoundIcon(\.edit)
-                    }
-                    .accessibilityLabel(L10n.screenMediaUploadPreviewA11yDraw)
+                    drawButton
                 }
             }
         }
+    }
+    
+    private var imageToolbar: some View {
+        HStack(spacing: 16) {
+            Button(L10n.actionCancel) { context.send(viewAction: .cancel) }
+                .buttonStyle(.compound(.tertiary, size: .small))
+            Spacer()
+            cropButton
+                .buttonStyle(.compound(.tertiary, size: .toolbarIcon))
+            if isCurrentMediaDrawable {
+                drawButton
+                    .buttonStyle(.compound(.tertiary, size: .toolbarIcon))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+    
+    private var cropButton: some View {
+        Button { context.presentedEditor = .crop(index: currentIndex) } label: {
+            CompoundIcon(\.crop)
+        }
+    }
+    
+    private var drawButton: some View {
+        Button { context.presentedEditor = .draw(index: currentIndex) } label: {
+            CompoundIcon(\.edit)
+        }
+        .accessibilityLabel(L10n.screenMediaUploadPreviewA11yDraw)
     }
     
     private var isCurrentMediaImage: Bool {

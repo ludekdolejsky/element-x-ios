@@ -12,6 +12,8 @@ typealias RoomThreadListScreenViewModelType = StateStoreViewModelV2<RoomThreadLi
 
 class RoomThreadListScreenViewModel: RoomThreadListScreenViewModelType, RoomThreadListScreenViewModelProtocol {
     private let threadListServiceProxy: RoomThreadListServiceProxyProtocol
+    private let markRead: ([RoomThreadListItem]) async -> Bool
+    @CancellableTask private var markReadTask: Task<Void, Never>?
     
     private var isOldestItemVisible = false
     
@@ -20,8 +22,10 @@ class RoomThreadListScreenViewModel: RoomThreadListScreenViewModelType, RoomThre
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(threadListServiceProxy: RoomThreadListServiceProxyProtocol, mediaProvider: MediaProviderProtocol) {
+    init(threadListServiceProxy: RoomThreadListServiceProxyProtocol, mediaProvider: MediaProviderProtocol,
+         markRead: @escaping ([RoomThreadListItem]) async -> Bool = { _ in false }) {
         self.threadListServiceProxy = threadListServiceProxy
+        self.markRead = markRead
         
         super.init(initialViewState: .init(bindings: .init()), mediaProvider: mediaProvider)
         
@@ -50,6 +54,17 @@ class RoomThreadListScreenViewModel: RoomThreadListScreenViewModelType, RoomThre
         MXLog.info("View model: received view action: \(viewAction)")
         
         switch viewAction {
+        case .markDisplayedRead:
+            guard !state.isMarkingRead else { return }
+            let snapshot = state.items
+            state.isMarkingRead = true
+            state.markReadFailed = false
+            markReadTask = Task { [weak self, markRead] in
+                let success = await markRead(snapshot)
+                guard !Task.isCancelled, let self else { return }
+                state.markReadFailed = !success
+                state.isMarkingRead = false
+            }
         case .oldestItemDidAppear:
             isOldestItemVisible = true
             

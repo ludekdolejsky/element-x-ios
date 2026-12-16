@@ -183,7 +183,14 @@ final nonisolated class EventTimelineItemProxy: Sendable {
     }
     
     var shouldBoost: Bool {
-        item.lazyProvider.containsOnlyEmojis()
+        if item.lazyProvider.containsOnlyEmojis() {
+            return true
+        }
+        guard case .msgLike(let message) = content,
+              case .message(let value) = message.kind,
+              case .text(let text) = value.msgType,
+              text.formatted?.format == .html else { return false }
+        return NitroEmojiSizing.containsOnlyEmoji(html: text.formatted?.body)
     }
     
     var readReceipts: [String: Receipt] {

@@ -15,6 +15,8 @@ struct RoomThreadListScreenViewState: BindableState {
     var items = [RoomThreadListItem]()
     
     var isPaginating = false
+    var isMarkingRead = false
+    var markReadFailed = false
     
     var bindings: RoomThreadListScreenViewStateBindings
 }
@@ -22,6 +24,7 @@ struct RoomThreadListScreenViewState: BindableState {
 struct RoomThreadListScreenViewStateBindings { }
 
 enum RoomThreadListScreenViewAction {
+    case markDisplayedRead
     case oldestItemDidAppear
     case oldestItemDidDisappear
     case tappedThread(threadRootEventID: String)

@@ -48,6 +48,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var actionNitroGifSurpriseMeIos: String { return UntranslatedL10n.tr("Untranslated", "action_nitro_gif_surprise_me_ios") }
   /// Use GIF
   internal static var actionNitroGifUseIos: String { return UntranslatedL10n.tr("Untranslated", "action_nitro_gif_use_ios") }
+  /// GIFs & Sounds
+  internal static var actionNitroMediaIos: String { return UntranslatedL10n.tr("Untranslated", "action_nitro_media_ios") }
   /// Open
   internal static var actionOpenIos: String { return UntranslatedL10n.tr("Untranslated", "action_open_ios") }
   /// Open in room
@@ -282,6 +284,12 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenNitroRoomWidgetsRetryIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_room_widgets_retry_ios") }
   /// Apps
   internal static var screenNitroRoomWidgetsTitleIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_room_widgets_title_ios") }
+  /// Couldn't load or send this sound. Please try again.
+  internal static var screenNitroSoundsErrorIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_sounds_error_ios") }
+  /// Preview sound
+  internal static var screenNitroSoundsPreviewIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_sounds_preview_ios") }
+  /// Sounds
+  internal static var screenNitroSoundsTitleIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_sounds_title_ios") }
   /// Assignee
   internal static var screenNitroTaskAssigneeIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_task_assignee_ios") }
   /// New task
@@ -330,6 +338,10 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenNitroTasksTitleIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_tasks_title_ios") }
   /// Some task state could not be loaded. Refresh before changing those tasks.
   internal static var screenNitroTasksUnavailableMessageIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_tasks_unavailable_message_ios") }
+  /// Mark loaded threads as read
+  internal static var screenNitroThreadsMarkDisplayedReadIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_threads_mark_displayed_read_ios") }
+  /// Some threads couldn't be marked as read. Please try again.
+  internal static var screenNitroThreadsMarkFailedIos: String { return UntranslatedL10n.tr("Untranslated", "screen_nitro_threads_mark_failed_ios") }
   /// Custom emoji
   internal static var screenRoomAttachmentSourceCustomEmoji: String { return UntranslatedL10n.tr("Untranslated", "screen_room_attachment_source_custom_emoji") }
   /// A decrypted copy of this audio will be sent to Nitrovery’s transcription service for processing.

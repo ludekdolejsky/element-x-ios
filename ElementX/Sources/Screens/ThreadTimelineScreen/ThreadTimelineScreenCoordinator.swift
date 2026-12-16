@@ -50,6 +50,7 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
     private let userSettings: UserSettings
     private let roomID: String
     private let userID: String
+    private let soundTimelineController: TimelineControllerProtocol
     
     private var cancellables = Set<AnyCancellable>()
     private var customEmojiPickerCancellable: AnyCancellable?
@@ -60,6 +61,7 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: ThreadTimelineScreenCoordinatorParameters) {
+        soundTimelineController = parameters.timelineController
         userSettings = parameters.userSession.userSettings
         roomID = parameters.roomProxy.id
         userID = parameters.userSession.clientProxy.userID
@@ -198,11 +200,14 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
     func toPresentable() -> AnyView {
         let nitroGIFPickerConfiguration = NitroConfiguration.giphyAPIKey.map { apiKey in
             NitroGIFPickerPresentationConfiguration(userID: userID,
-                                                    serviceConfiguration: .init(apiKey: apiKey, rating: .pg13, resultLimit: 24)) { [weak self] url in
-                guard let self else { return }
-                actionsSubject.send(.presentMediaUploadPreviewScreen(mediaURLs: [url],
-                                                                     caption: composerViewModel.context.plainComposerText))
-            }
+                                                    serviceConfiguration: .init(apiKey: apiKey, rating: .pg13, resultLimit: 24), onSelected: { [weak self] url in
+                                                        guard let self else { return }
+                                                        actionsSubject.send(.presentMediaUploadPreviewScreen(mediaURLs: [url],
+                                                                                                             caption: composerViewModel.context.plainComposerText))
+                                                    }, sendSound: { [weak self] url, clip, replyEventID in
+                                                        guard let self else { return false }
+                                                        return await NitroSoundUpload().send(url: url, clip: clip, replyEventID: replyEventID, timeline: soundTimelineController)
+                                                    })
         }
         let composerToolbar = ComposerToolbar(context: composerViewModel.context,
                                               onCreateNitroTask: { [weak self] in

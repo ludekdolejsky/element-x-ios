@@ -447,6 +447,46 @@ final class TimelineProxy: TimelineProxyProtocol {
         return .success(())
     }
     
+    func sendRichMedia(_ media: [MediaInfo], caption: String, html: String, galleryEnabled: Bool) async -> Result<Int, TimelineProxyError> {
+        if galleryEnabled, media.count > 1 {
+            do {
+                let handle = try timeline.sendGallery(params: .init(caption: caption, formattedCaption: .init(format: .html, body: html), mentions: nil, inReplyTo: nil), itemInfos: media.map(\.galleryItemInfo))
+                try await handle.join()
+                return .success(media.count)
+            } catch { return .failure(.sdkError(error)) }
+        }
+        var sent = 0
+        var lastError: TimelineProxyError?
+        for info in media {
+            do {
+                try Task.checkCancellation()
+                let params: UploadParameters
+                let url: URL
+                switch info {
+                case .image(let source, _, _), .video(let source, _, _), .audio(let source, _), .file(let source, _): url = source
+                }
+                params = .init(source: .file(filename: url.path(percentEncoded: false)), caption: sent == 0 ? caption : nil,
+                               formattedCaption: sent == 0 ? .init(format: .html, body: html) : nil, mentions: nil, inReplyTo: nil)
+                let handle = switch info {
+                case .image(_, let thumbnail, let metadata):
+                    try await timeline.sendImage(params: params, thumbnailSource: .file(filename: thumbnail.path(percentEncoded: false)), imageInfo: metadata.rustValue)
+                case .video(_, let thumbnail, let metadata):
+                    try await timeline.sendVideo(params: params, thumbnailSource: .file(filename: thumbnail.path(percentEncoded: false)), videoInfo: metadata)
+                case .audio(_, let metadata):
+                    try await timeline.sendAudio(params: params, audioInfo: metadata)
+                case .file(_, let metadata):
+                    try await timeline.sendFile(params: params, fileInfo: metadata)
+                }
+                try await handle.join()
+                sent += 1
+            } catch { lastError = .sdkError(error) }
+        }
+        if sent == 0, let lastError {
+            return .failure(lastError)
+        }
+        return .success(sent)
+    }
+    
     func sendVoiceMessage(url: URL,
                           audioInfo: AudioInfo,
                           waveform: [Float],

@@ -21,6 +21,7 @@ struct MediaUploadPreviewScreenViewState: BindableState {
     /// The indices of the pictures that can be drawn on. Empty when drawing is disabled.
     let drawableMediaIndices: Set<Int>
     var shouldDisableInteraction = false
+    var emojiSuggestions = [SuggestionItem]()
     
     var mediaEditVersion = 0
     
@@ -51,10 +52,24 @@ enum MediaUploadPreviewAlertType: Hashable {
     case maxUploadSizeExceeded(limit: UInt)
 }
 
-enum MediaUploadPreviewScreenViewAction {
+enum MediaUploadPreviewScreenViewAction: CustomStringConvertible {
+    case updateEmojiSuggestions
+    case selectEmoji(SuggestionItem)
     case send
     case cancel
     case editedMedia(image: UIImage, index: Int)
     case savingDrawing
     case savedDrawing(index: Int, didDraw: Bool)
+    
+    var description: String {
+        switch self {
+        case .updateEmojiSuggestions: "updateEmojiSuggestions"
+        case .selectEmoji: "selectEmoji"
+        case .send: "send"
+        case .cancel: "cancel"
+        case .editedMedia: "editedMedia"
+        case .savingDrawing: "savingDrawing"
+        case .savedDrawing: "savedDrawing"
+        }
+    }
 }

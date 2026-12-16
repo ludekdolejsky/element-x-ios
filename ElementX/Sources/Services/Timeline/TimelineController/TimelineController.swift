@@ -379,6 +379,15 @@ class TimelineController: TimelineControllerProtocol {
         return result
     }
     
+    func sendRichMedia(_ media: [MediaInfo], caption: String, html: String, galleryEnabled: Bool) async -> Result<Int, TimelineProxyError> {
+        guard let sender = activeTimeline as? NitroRichMediaSender else { return .failure(.sdkError(NitroMediaCaptionError.unsupportedSender)) }
+        let result = await sender.sendRichMedia(media, caption: caption, html: html, galleryEnabled: galleryEnabled)
+        if case .success = result {
+            callbacks.send(.messageSentOrEdited)
+        }
+        return result
+    }
+    
     func sendLocation(body: String,
                       geoURI: GeoURI,
                       description: String?,

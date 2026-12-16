@@ -15,6 +15,7 @@ struct NitroGIFPickerPresentationConfiguration {
     let userID: String
     let serviceConfiguration: NitroGIFConfiguration
     let onSelected: (URL) -> Void
+    var sendSound: (URL, NitroSoundClip, String?) async -> Bool = { _, _, _ in false }
 }
 
 struct RoomAttachmentPicker: View {
@@ -24,6 +25,7 @@ struct RoomAttachmentPicker: View {
     
     @State private var isNitroGIFPickerPresented = false
     @State private var pendingNitroGIFURL: URL?
+    @State private var soundReplyEventID: String?
     
     init(context: ComposerToolbarViewModel.Context,
          onCreateNitroTask: (() -> Void)? = nil,
@@ -49,16 +51,19 @@ struct RoomAttachmentPicker: View {
         .sheet(isPresented: $isNitroGIFPickerPresented, onDismiss: completeNitroGIFSelection) {
             if let nitroGIFPickerConfiguration {
                 NitroGIFPickerPresentation(configuration: nitroGIFPickerConfiguration.serviceConfiguration,
-                                           userID: nitroGIFPickerConfiguration.userID) { action in
-                    switch action {
-                    case .dismiss:
-                        isNitroGIFPickerPresented = false
-                    case .selected(let url):
-                        pendingNitroGIFURL = url
-                        isNitroGIFPickerPresented = false
-                    }
-                }
-                .presentationDetents([.large])
+                                           userID: nitroGIFPickerConfiguration.userID,
+                                           sendSound: { url, clip in
+                                               await nitroGIFPickerConfiguration.sendSound(url, clip, soundReplyEventID)
+                                           }, onAction: { action in
+                                               switch action {
+                                               case .dismiss:
+                                                   isNitroGIFPickerPresented = false
+                                               case .selected(let url):
+                                                   pendingNitroGIFURL = url
+                                                   isNitroGIFPickerPresented = false
+                                               }
+                                           })
+                                           .presentationDetents([.large])
             }
         }
     }
@@ -97,9 +102,10 @@ struct RoomAttachmentPicker: View {
             
             if nitroGIFPickerConfiguration != nil {
                 Button {
+                    soundReplyEventID = context.viewState.composerMode.replyEventID
                     isNitroGIFPickerPresented = true
                 } label: {
-                    Label(UntranslatedL10n.actionNitroGifIos, icon: \.image)
+                    Label(UntranslatedL10n.actionNitroMediaIos, icon: \.image)
                 }
                 .accessibilityIdentifier(A11yIdentifiers.roomScreen.attachmentPickerNitroGIF)
             }

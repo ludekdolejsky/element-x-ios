@@ -14,6 +14,18 @@ struct RoomThreadListScreen: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
+                Button(UntranslatedL10n.screenNitroThreadsMarkDisplayedReadIos) {
+                    context.send(viewAction: .markDisplayedRead)
+                }
+                .disabled(context.viewState.isMarkingRead || context.viewState.items.isEmpty)
+                .padding()
+                if context.viewState.isMarkingRead {
+                    ProgressView()
+                }
+                if context.viewState.markReadFailed {
+                    Text(UntranslatedL10n.screenNitroThreadsMarkFailedIos)
+                        .foregroundStyle(.compound.textCriticalPrimary)
+                }
                 ForEach(context.viewState.items) { item in
                     Button {
                         context.send(viewAction: .tappedThread(threadRootEventID: item.id))

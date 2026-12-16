@@ -12,6 +12,7 @@ struct CompletionSuggestionView: View {
     let mediaProvider: MediaProviderProtocol?
     let items: [SuggestionItem]
     var showBackgroundShadow = true
+    var maximumVisibleRows: CGFloat = 4.5
     let onTap: (SuggestionItem) -> Void
     
     private enum Constants {
@@ -20,8 +21,6 @@ struct CompletionSuggestionView: View {
         // added by the list itself when presenting the divider
         static let listItemSpacing: CGFloat = 4.0
         static let leadingPadding: CGFloat = 16.0
-        /// To make the scrolling more apparent we show a factional amount
-        static let maxVisibleRows: CGFloat = 4.5
     }
     
     // MARK: Public
@@ -59,7 +58,7 @@ struct CompletionSuggestionView: View {
             .listRowInsets(.init(top: 0, leading: Constants.leadingPadding, bottom: 0, trailing: 0))
         }
         .listStyle(PlainListStyle())
-        .frame(height: contentHeightForRowCount(min(CGFloat(items.count), Constants.maxVisibleRows)))
+        .frame(height: contentHeightForRowCount(min(CGFloat(items.count), maximumVisibleRows)))
         .background(Color.compound.bgCanvasDefault)
     }
     

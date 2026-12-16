@@ -171,3 +171,9 @@
 "screen_nitro_room_widget_top_ios" = "Top";
 "screen_nitro_room_widget_bottom_ios" = "Bottom";
 "screen_nitro_room_widget_cover_composer_ios" = "Cover message editor";
+"action_nitro_media_ios" = "GIFs & Sounds";
+"screen_nitro_sounds_title_ios" = "Sounds";
+"screen_nitro_sounds_error_ios" = "Couldn't load or send this sound. Please try again.";
+"screen_nitro_sounds_preview_ios" = "Preview sound";
+"screen_nitro_threads_mark_displayed_read_ios" = "Mark loaded threads as read";
+"screen_nitro_threads_mark_failed_ios" = "Some threads couldn't be marked as read. Please try again.";

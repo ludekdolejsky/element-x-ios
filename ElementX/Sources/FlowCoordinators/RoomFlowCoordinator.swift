@@ -791,8 +791,10 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentThreadList(animated: Bool) async {
+        let readService = NitroThreadReadService(room: roomProxy, userSettings: userSession.userSettings)
         let coordinator = RoomThreadListScreenCoordinator(parameters: .init(threadListServiceProxy: roomProxy.threadListService(),
-                                                                            mediaProvider: userSession.mediaProvider))
+                                                                            mediaProvider: userSession.mediaProvider,
+                                                                            markRead: readService.markRead))
         
         coordinator.actionsPublisher.sink { [weak self] action in
             guard let self else { return }
@@ -1286,7 +1288,11 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                                                                                               preservesSketchPNG: widgetAttachment != nil),
                                                                        mediaSenders: [timelineController],
                                                                        clientProxy: userSession.clientProxy,
-                                                                       userIndicatorController: flowParameters.userIndicatorController) { [weak sketchRoomCoordinator, weak widgetAttachment] in
+                                                                       userIndicatorController: flowParameters.userIndicatorController,
+                                                                       emojiProvider: emojiProvider,
+                                                                       completionService: NitroCaptionEmoji.makeCompletionService(roomProxy: roomProxy,
+                                                                                                                                  emojiProvider: emojiProvider),
+                                                                       mediaProvider: userSession.mediaProvider) { [weak sketchRoomCoordinator, weak widgetAttachment] in
             guard let widgetAttachment else { return }
             sketchRoomCoordinator?.applySketchAfterSend(widgetAttachment.afterSend)
         }
