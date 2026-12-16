@@ -45,6 +45,7 @@ struct ExpressionPickerScreen: View {
                                                 .font(.compound.headingXL)
                                         case .customImage(let image):
                                             LoadableImage(mediaSource: image.mediaSource,
+                                                          allowsAnimation: true,
                                                           mediaProvider: context.mediaProvider,
                                                           transformer: { $0.scaledToFit() },
                                                           placeholder: { Color.clear })

@@ -145,9 +145,6 @@ struct NitroSoundPicker: View {
     var body: some View {
         ElementNavigationStack {
             List {
-                if context.viewState.busy {
-                    ProgressView()
-                }
                 if context.viewState.failed {
                     Text(UntranslatedL10n.screenNitroSoundsErrorIos)
                         .foregroundStyle(.compound.textCriticalPrimary)
@@ -178,7 +175,16 @@ struct NitroSoundPicker: View {
                     Button(L10n.actionCancel, action: onCancel)
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(L10n.actionStop) { context.send(viewAction: .stop) }.disabled(context.viewState.busy)
+                    HStack(spacing: 12) {
+                        ZStack {
+                            if context.viewState.busy {
+                                ProgressView()
+                            }
+                        }
+                        .frame(width: 20, height: 20)
+                        .accessibilityHidden(!context.viewState.busy)
+                        Button(L10n.actionStop) { context.send(viewAction: .stop) }.disabled(context.viewState.busy)
+                    }
                 }
             }
         }
@@ -191,7 +197,9 @@ struct NitroSoundPicker_Previews: PreviewProvider {
         NitroSoundPickerState(busy: true),
         NitroSoundPickerState(failed: true),
         NitroSoundPickerState(clips: [.init(id: "sample", title: "Sample sound", url: NitroSoundService.catalogURL,
-                                            duration: 1000, size: 3, sha256: "", waveform: [])], packName: "Lakatoš")
+                                            duration: 1000, size: 3, sha256: "", waveform: [])], packName: "Lakatoš"),
+        NitroSoundPickerState(clips: [.init(id: "sample", title: "Sample sound", url: NitroSoundService.catalogURL,
+                                            duration: 1000, size: 3, sha256: "", waveform: [])], busy: true, packName: "Lakatoš")
     ].map { NitroSoundPickerViewModel(send: { _, _ in false }, onSent: { }, initialState: $0) }
     
     static var previews: some View {

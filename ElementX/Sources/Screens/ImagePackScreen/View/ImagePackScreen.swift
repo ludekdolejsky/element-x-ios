@@ -49,6 +49,7 @@ private struct ImagePackScreenCell: View {
     var body: some View {
         VStack(spacing: 4) {
             LoadableImage(mediaSource: image.mediaSource,
+                          allowsAnimation: true,
                           mediaProvider: mediaProvider,
                           transformer: { $0.scaledToFit() },
                           placeholder: { Color.clear })

@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import UIKit
 
 final class EmoticonAttachmentViewProvider: NSTextAttachmentViewProvider {
     private weak var delegate: TextAttachmentViewProviderDelegate?
@@ -68,6 +67,7 @@ private struct EmoticonView: View {
     
     var body: some View {
         LoadableImage(mediaSource: mediaSource,
+                      allowsAnimation: true,
                       mediaProvider: mediaProvider,
                       transformer: { $0.scaledToFit().onAppear(perform: onViewAppear) },
                       placeholder: { Color.clear.onAppear(perform: onViewAppear) })

@@ -250,6 +250,7 @@ struct ReactionKeyView: View {
         if let imageURL = reaction.imageURL, let mediaSource = try? MediaSourceProxy(url: imageURL, mimeType: "image/gif") {
             LoadableImage(mediaSource: mediaSource,
                           size: CGSize(width: size, height: size),
+                          allowsAnimation: true,
                           mediaProvider: mediaProvider,
                           transformer: { $0.scaledToFit() },
                           placeholder: { Color.clear })

@@ -6,7 +6,6 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
-import Foundation
 import SwiftUI
 
 struct StickerRoomTimelineView: View {
@@ -21,6 +20,7 @@ struct StickerRoomTimelineView: View {
                               mediaType: .timelineItem(uniqueID: timelineItem.id.uniqueID),
                               blurhash: timelineItem.imageInfo.blurhash,
                               size: timelineItem.imageInfo.size,
+                              allowsAnimation: true,
                               mediaProvider: context?.mediaProvider) {
                     placeholder
                 }

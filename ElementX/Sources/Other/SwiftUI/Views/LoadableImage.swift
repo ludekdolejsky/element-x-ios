@@ -148,7 +148,9 @@ private struct LoadableImageContent<TransformerView: View, PlaceholderView: View
             case (.image(let image), true):
                 transformer(AnyView(Image(uiImage: image).resizable()))
             case (.imageData, true):
-                transformer(AnyView(KFAnimatedImage(source: .provider(self))))
+                transformer(AnyView(KFAnimatedImage(source: .provider(self))
+                        .setProcessor(NitroAnimatedImageProcessor())
+                        .serialize(by: NitroAnimatedImageProcessor())))
             case (.none, _), (_, false):
                 if let blurHashView {
                     if shouldRender {
